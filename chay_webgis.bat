@@ -1,12 +1,19 @@
 @echo off
 chcp 65001 >nul
 cd /d "%~dp0"
-if not exist "data\du_lieu_phuong.json" (
-    echo Chưa có dữ liệu WebGIS - đang xử lý ảnh GeoTIFF trong "D:\data tiff" ...
-    python tao_du_lieu_webgis.py --input "D:/data tiff"
+title GEO BIG DATA - May chu API + WebGIS
+python -c "import fastapi, uvicorn, psycopg2, rasterio, multipart" 2>nul || (
+    echo Đang cài thư viện Python cần thiết...
+    python -m pip install -r backend\requirements.txt
 )
-echo Khởi động máy chủ WebGIS...
-echo Truy cập http://localhost:8081/webgis_v2.html để xem ứng dụng
-start http://localhost:8081/webgis_v2.html
-python -m http.server 8081
+if not exist "backend\.env" (
+    echo [!] Chưa cấu hình CSDL - web sẽ chạy CHẾ ĐỘ OFFLINE với dữ liệu tĩnh trong data\
+    echo     Chạy cai_dat_csdl.bat một lần để dùng PostgreSQL/PostGIS.
+    echo.
+)
+echo WebGIS : http://127.0.0.1:8000
+echo API    : http://127.0.0.1:8000/docs
+echo Đóng cửa sổ này để tắt máy chủ.
+start "" cmd /c "timeout /t 3 >nul & start http://127.0.0.1:8000/"
+python -m backend.api
 pause

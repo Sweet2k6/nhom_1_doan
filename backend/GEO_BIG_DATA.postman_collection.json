@@ -1,0 +1,771 @@
+{
+  "info": {
+    "name": "GEO BIG DATA API – LST · NDVI · TVDI TP.HCM",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Chạy chay_webgis.bat trước (máy chủ http://127.0.0.1:8000). Đủ 5 nhóm truy vấn của đề tài: toạ độ, vùng, thời gian, loại chỉ số, ngưỡng."
+  },
+  "variable": [
+    {
+      "key": "base",
+      "value": "http://127.0.0.1:8000"
+    },
+    {
+      "key": "token",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "0. Hệ thống",
+      "item": [
+        {
+          "name": "Kiểm tra API + CSDL",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "",
+            "url": {
+              "raw": "{{base}}/api/health",
+              "host": [
+                "{{base}}"
+              ],
+              "path": [
+                "api",
+                "health"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Kiến trúc: Object Storage, phân vùng, chỉ mục GiST",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "",
+            "url": {
+              "raw": "{{base}}/api/system/summary",
+              "host": [
+                "{{base}}"
+              ],
+              "path": [
+                "api",
+                "system",
+                "summary"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Danh mục ảnh COG (lọc chỉ số + thời gian + bbox)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "",
+            "url": {
+              "raw": "{{base}}/api/catalog?index=TVDI&from=2025-01&to=2025-12&bbox=106.6,10.7,106.8,10.9",
+              "host": [
+                "{{base}}"
+              ],
+              "path": [
+                "api",
+                "catalog"
+              ],
+              "query": [
+                {
+                  "key": "index",
+                  "value": "TVDI"
+                },
+                {
+                  "key": "from",
+                  "value": "2025-01"
+                },
+                {
+                  "key": "to",
+                  "value": "2025-12"
+                },
+                {
+                  "key": "bbox",
+                  "value": "106.6,10.7,106.8,10.9"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Object Storage – HTTP Range (thêm header Range: bytes=0-1023)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "",
+            "url": {
+              "raw": "{{base}}/objects/rs-data/cog/LST/2020/LST_2020_01.tif",
+              "host": [
+                "{{base}}"
+              ],
+              "path": [
+                "objects",
+                "rs-data",
+                "cog",
+                "LST",
+                "2020",
+                "LST_2020_01.tif"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "1. Truy vấn theo toạ độ",
+      "item": [
+        {
+          "name": "Chuỗi LST tại Phường Sài Gòn 2020 (đọc COG)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "",
+            "url": {
+              "raw": "{{base}}/api/query/point?lon=106.7009&lat=10.7769&index=LST&from=2020-01&to=2020-12",
+              "host": [
+                "{{base}}"
+              ],
+              "path": [
+                "api",
+                "query",
+                "point"
+              ],
+              "query": [
+                {
+                  "key": "lon",
+                  "value": "106.7009"
+                },
+                {
+                  "key": "lat",
+                  "value": "10.7769"
+                },
+                {
+                  "key": "index",
+                  "value": "LST"
+                },
+                {
+                  "key": "from",
+                  "value": "2020-01"
+                },
+                {
+                  "key": "to",
+                  "value": "2020-12"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Chuỗi NDVI 10 năm tại một điểm, chỉ ảnh thật",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "",
+            "url": {
+              "raw": "{{base}}/api/query/point?lon=106.6297&lat=10.8231&index=NDVI&observed_only=true",
+              "host": [
+                "{{base}}"
+              ],
+              "path": [
+                "api",
+                "query",
+                "point"
+              ],
+              "query": [
+                {
+                  "key": "lon",
+                  "value": "106.6297"
+                },
+                {
+                  "key": "lat",
+                  "value": "10.8231"
+                },
+                {
+                  "key": "index",
+                  "value": "NDVI"
+                },
+                {
+                  "key": "observed_only",
+                  "value": "true"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Truy vấn theo vùng",
+      "item": [
+        {
+          "name": "Chuỗi NDVI 2024 của phường (bảng thống kê PostgreSQL)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "",
+            "url": {
+              "raw": "{{base}}/api/query/region?ward_id=114&index=NDVI&from=2024-01&to=2024-12&method=db",
+              "host": [
+                "{{base}}"
+              ],
+              "path": [
+                "api",
+                "query",
+                "region"
+              ],
+              "query": [
+                {
+                  "key": "ward_id",
+                  "value": "114"
+                },
+                {
+                  "key": "index",
+                  "value": "NDVI"
+                },
+                {
+                  "key": "from",
+                  "value": "2024-01"
+                },
+                {
+                  "key": "to",
+                  "value": "2024-12"
+                },
+                {
+                  "key": "method",
+                  "value": "db"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Cùng truy vấn nhưng tính trực tiếp từ COG",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "",
+            "url": {
+              "raw": "{{base}}/api/query/region?ward_id=114&index=NDVI&from=2024-01&to=2024-12&method=cog",
+              "host": [
+                "{{base}}"
+              ],
+              "path": [
+                "api",
+                "query",
+                "region"
+              ],
+              "query": [
+                {
+                  "key": "ward_id",
+                  "value": "114"
+                },
+                {
+                  "key": "index",
+                  "value": "NDVI"
+                },
+                {
+                  "key": "from",
+                  "value": "2024-01"
+                },
+                {
+                  "key": "to",
+                  "value": "2024-12"
+                },
+                {
+                  "key": "method",
+                  "value": "cog"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Vùng tự vẽ (GeoJSON polygon) -> thống kê từ COG",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "",
+            "url": {
+              "raw": "{{base}}/api/query/region",
+              "host": [
+                "{{base}}"
+              ],
+              "path": [
+                "api",
+                "query",
+                "region"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"index\": \"LST\",\n  \"from\": \"2023-01\",\n  \"to\": \"2023-06\",\n  \"geometry\": {\n    \"type\": \"Polygon\",\n    \"coordinates\": [\n      [\n        [\n          106.68,\n          10.76\n        ],\n        [\n          106.72,\n          10.76\n        ],\n        [\n          106.72,\n          10.79\n        ],\n        [\n          106.68,\n          10.79\n        ],\n        [\n          106.68,\n          10.76\n        ]\n      ]\n    ]\n  }\n}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Truy vấn theo thời gian",
+      "item": [
+        {
+          "name": "LST trung bình toàn TP theo năm",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "",
+            "url": {
+              "raw": "{{base}}/api/query/time?index=LST&agg=year",
+              "host": [
+                "{{base}}"
+              ],
+              "path": [
+                "api",
+                "query",
+                "time"
+              ],
+              "query": [
+                {
+                  "key": "index",
+                  "value": "LST"
+                },
+                {
+                  "key": "agg",
+                  "value": "year"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "TVDI theo tháng của một phường năm 2025",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "",
+            "url": {
+              "raw": "{{base}}/api/query/time?index=TVDI&agg=month&ward_id=114&from=2025-01&to=2025-12",
+              "host": [
+                "{{base}}"
+              ],
+              "path": [
+                "api",
+                "query",
+                "time"
+              ],
+              "query": [
+                {
+                  "key": "index",
+                  "value": "TVDI"
+                },
+                {
+                  "key": "agg",
+                  "value": "month"
+                },
+                {
+                  "key": "ward_id",
+                  "value": "114"
+                },
+                {
+                  "key": "from",
+                  "value": "2025-01"
+                },
+                {
+                  "key": "to",
+                  "value": "2025-12"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Truy vấn theo loại chỉ số",
+      "item": [
+        {
+          "name": "Thống kê LST, NDVI, TVDI năm 2023",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "",
+            "url": {
+              "raw": "{{base}}/api/query/index?from=2023-01&to=2023-12",
+              "host": [
+                "{{base}}"
+              ],
+              "path": [
+                "api",
+                "query",
+                "index"
+              ],
+              "query": [
+                {
+                  "key": "from",
+                  "value": "2023-01"
+                },
+                {
+                  "key": "to",
+                  "value": "2023-12"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Chỉ NDVI, chỉ ảnh thật",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "",
+            "url": {
+              "raw": "{{base}}/api/query/index?index=NDVI&observed_only=true",
+              "host": [
+                "{{base}}"
+              ],
+              "path": [
+                "api",
+                "query",
+                "index"
+              ],
+              "query": [
+                {
+                  "key": "index",
+                  "value": "NDVI"
+                },
+                {
+                  "key": "observed_only",
+                  "value": "true"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. Truy vấn theo ngưỡng",
+      "item": [
+        {
+          "name": "TVDI > 0.4 (khô hạn) cả giai đoạn",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "",
+            "url": {
+              "raw": "{{base}}/api/query/threshold?TVDI=gt:0.4",
+              "host": [
+                "{{base}}"
+              ],
+              "path": [
+                "api",
+                "query",
+                "threshold"
+              ],
+              "query": [
+                {
+                  "key": "TVDI",
+                  "value": "gt:0.4"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "LST > 35 và NDVI < 0.3 năm 2020",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "",
+            "url": {
+              "raw": "{{base}}/api/query/threshold?from=2020-01&to=2020-12&LST=gt:35&NDVI=lt:0.3",
+              "host": [
+                "{{base}}"
+              ],
+              "path": [
+                "api",
+                "query",
+                "threshold"
+              ],
+              "query": [
+                {
+                  "key": "from",
+                  "value": "2020-01"
+                },
+                {
+                  "key": "to",
+                  "value": "2020-12"
+                },
+                {
+                  "key": "LST",
+                  "value": "gt:35"
+                },
+                {
+                  "key": "NDVI",
+                  "value": "lt:0.3"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "LST > 40 năm 2024 – xuất GeoJSON",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "",
+            "url": {
+              "raw": "{{base}}/api/query/threshold?from=2024-01&to=2024-12&LST=gt:40&format=geojson",
+              "host": [
+                "{{base}}"
+              ],
+              "path": [
+                "api",
+                "query",
+                "threshold"
+              ],
+              "query": [
+                {
+                  "key": "from",
+                  "value": "2024-01"
+                },
+                {
+                  "key": "to",
+                  "value": "2024-12"
+                },
+                {
+                  "key": "LST",
+                  "value": "gt:40"
+                },
+                {
+                  "key": "format",
+                  "value": "geojson"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "6. Dữ liệu WebGIS",
+      "item": [
+        {
+          "name": "Ranh giới 168 phường/xã (GeoJSON)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "",
+            "url": {
+              "raw": "{{base}}/api/wards",
+              "host": [
+                "{{base}}"
+              ],
+              "path": [
+                "api",
+                "wards"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Gói chuỗi thống kê cho WebGIS",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "",
+            "url": {
+              "raw": "{{base}}/api/bundle",
+              "host": [
+                "{{base}}"
+              ],
+              "path": [
+                "api",
+                "bundle"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Tile XYZ cắt từ COG",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "",
+            "url": {
+              "raw": "{{base}}/api/tiles/LST/2020-01/12/3262/1924.png?vmin=25&vmax=45&pal=0000FF,00FFFF,00FF00,FFFF00,FF0000",
+              "host": [
+                "{{base}}"
+              ],
+              "path": [
+                "api",
+                "tiles",
+                "LST",
+                "2020-01",
+                "12",
+                "3262",
+                "1924.png"
+              ],
+              "query": [
+                {
+                  "key": "vmin",
+                  "value": "25"
+                },
+                {
+                  "key": "vmax",
+                  "value": "45"
+                },
+                {
+                  "key": "pal",
+                  "value": "0000FF,00FFFF,00FF00,FFFF00,FF0000"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "7. Tài khoản",
+      "item": [
+        {
+          "name": "Đăng ký tài khoản mới",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "",
+            "url": {
+              "raw": "{{base}}/api/auth/register",
+              "host": [
+                "{{base}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "register"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"sinhvien01\",\n  \"full_name\": \"Sinh Viên 01\",\n  \"password\": \"123456\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();",
+                  "if (j.token) pm.collectionVariables.set('token', j.token);",
+                  "pm.test('Có token', () => pm.expect(j.token).to.be.a('string'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Đăng nhập (lưu token)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "",
+            "url": {
+              "raw": "{{base}}/api/auth/login",
+              "host": [
+                "{{base}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"nguoidung\",\n  \"password\": \"123456\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();",
+                  "if (j.token) pm.collectionVariables.set('token', j.token);",
+                  "pm.test('Có token', () => pm.expect(j.token).to.be.a('string'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Người đang đăng nhập",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "description": "",
+            "url": {
+              "raw": "{{base}}/api/auth/me",
+              "host": [
+                "{{base}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "me"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Danh sách tài khoản (cần token admin)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "description": "",
+            "url": {
+              "raw": "{{base}}/api/users",
+              "host": [
+                "{{base}}"
+              ],
+              "path": [
+                "api",
+                "users"
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

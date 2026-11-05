@@ -1,2 +1,7 @@
 __pycache__/
 *.pyc
+# Object Storage cục bộ (ảnh COG, rất lớn) và cấu hình bí mật
+object_storage/
+backend/.env
+*.log
+node_modules/
