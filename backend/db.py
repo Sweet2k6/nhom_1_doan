@@ -88,7 +88,7 @@ def verify_password(password: str, stored: str, username: str = '') -> bool:
 
 # Mã băm mật khẩu admin của bản web cũ (giữ nguyên để admin dùng mật khẩu đang dùng);
 # lần đăng nhập đầu tiên sẽ tự nâng cấp sang PBKDF2.
-LEGACY_ADMIN_HASH = 'acdf0566df99f0edcd44e53b4352234d73d754e887e0bccf1b150755326d5d92'
+LEGACY_ADMIN_HASH = '9541e1fa4d34128e7b4a4329d746331fa4c529e4865222b5d612046ae4d107ec'
 
 
 def seed_users(conn, log=print):

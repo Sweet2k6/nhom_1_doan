@@ -836,9 +836,19 @@ for _name in ('webgis_v2.html', 'index.html', 'saigon.geojson'):
         return serve
     app.add_api_route('/' + _name, _make(), include_in_schema=False)
 
-app.mount('/assets', StaticFiles(directory=config.ROOT / 'assets'), name='assets')
+class NoCacheStatic(StaticFiles):
+    """File tĩnh luôn được trình duyệt hỏi lại máy chủ (ETag -> 304 nếu không đổi):
+    sửa CSS/JS xong chỉ cần tải lại trang, không bị dùng bản cũ trong bộ nhớ đệm."""
+
+    async def get_response(self, path, scope):
+        resp = await super().get_response(path, scope)
+        resp.headers['Cache-Control'] = 'no-cache'
+        return resp
+
+
+app.mount('/assets', NoCacheStatic(directory=config.ROOT / 'assets'), name='assets')
 if config.WEB_DATA_DIR.exists():
-    app.mount('/data', StaticFiles(directory=config.WEB_DATA_DIR), name='data')
+    app.mount('/data', NoCacheStatic(directory=config.WEB_DATA_DIR), name='data')
 
 
 @app.exception_handler(psycopg2.Error)

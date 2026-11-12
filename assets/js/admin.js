@@ -4,7 +4,7 @@
 const fmtBytes = b => b == null ? '–' : b >= 1073741824 ? fmtNum(b / 1073741824, 2) + ' GB' : b >= 1048576 ? fmtNum(b / 1048576, 1) + ' MB' : fmtNum(b / 1024, 0) + ' KB';
 const monthOpts = sel => ALL_MONTHS.map(m => `<option value="${m}" ${m === sel ? 'selected' : ''}>${ymLabel(m)}</option>`).join('');
 const idxOpts = sel => IDX.map(k => `<option ${k === sel ? 'selected' : ''}>${k}</option>`).join('');
-const needServer = what => `<div class="box" style="background:#fffbeb;border-color:#fde68a"><h5><i class="fa-solid fa-plug-circle-xmark" style="color:#d97706"></i> Cần máy chủ API</h5>
+const needServer = what => `<div class="box" style="background:color-mix(in srgb, var(--warn) 7%, var(--surface));border-color:color-mix(in srgb, var(--warn) 35%, var(--line))"><h5>Cần máy chủ API</h5>
     <p style="margin:0;font-size:12px;line-height:1.6">${what} chạy trên máy chủ FastAPI + PostgreSQL/PostGIS. Hãy chạy <code class="k">chay_webgis.bat</code> rồi mở <code class="k">http://127.0.0.1:8000</code>.
     Trang hiện đang ở <b>chế độ offline</b> (đọc bản chụp dữ liệu tĩnh trong thư mục <code class="k">data/</code>).</p></div>`;
 
@@ -44,19 +44,19 @@ function validationTable() {
     for (const k of IDX) for (const m of ['clim_anom', 'linear', 'clim']) {
         const r = v[k]?.[m]; if (!r) continue;
         const d = k === 'LST' ? 2 : 3;
-        rows += `<tr ${r.selected ? 'style="font-weight:700;background:#f0fdf4"' : ''}><td><span class="tag ${k}">${k}</span></td><td>${name[m](r)}${r.selected ? ' <span class="badge obs">đang dùng</span>' : ''}</td><td class="r mono">${r.mae.toFixed(d)}</td><td class="r mono">${r.rmse.toFixed(d)}</td><td class="r mono">${r.r != null ? r.r.toFixed(3) : '–'}</td><td class="r">${fmtInt(r.n)}</td></tr>`;
+        rows += `<tr ${r.selected ? 'style="font-weight:700;background:var(--surface-2)"' : ''}><td><span class="tag ${k}">${k}</span></td><td>${name[m](r)}${r.selected ? ' <span class="badge obs">đang dùng</span>' : ''}</td><td class="r mono">${r.mae.toFixed(d)}</td><td class="r mono">${r.rmse.toFixed(d)}</td><td class="r mono">${r.r != null ? r.r.toFixed(3) : '–'}</td><td class="r">${fmtInt(r.n)}</td></tr>`;
     }
     return `<table class="tbl"><tr><th>Chỉ số</th><th>Phương pháp</th><th class="r">MAE</th><th class="r">RMSE</th><th class="r">r</th><th class="r">Số mẫu</th></tr>${rows}</table>
-        <p style="font-size:11px;color:var(--muted);margin:6px 0 0;line-height:1.5">Kiểm định chéo 4-fold: lần lượt giấu ¼ số tháng ảnh thật, nội suy lại từ phần còn lại rồi so sánh từng pixel 30 m.
-        Mỗi chỉ số dùng phương pháp có RMSE nhỏ nhất. Sai số theo trung bình phường/xã nhỏ hơn sai số từng pixel.</p>`;
+        <p style="font-size:11px;color:var(--muted);margin:6px 0 0;line-height:1.5">Kiểm định chéo 4-fold: lần lượt giấu ¼ số tháng ảnh thật, nội suy lại từ phần còn lại rồi so sánh từng ô ảnh 30 m.
+        Mỗi chỉ số dùng phương pháp có RMSE nhỏ nhất. Sai số theo trung bình phường/xã nhỏ hơn sai số từng ô ảnh.</p>`;
 }
 
 async function admData() {
     return `<div><h3>Dữ liệu ảnh vệ tinh</h3><p class="d">Nguồn: ${esc(DATA.source || '–')} · cập nhật ${esc(DATA.generated || '–')} · ${N} phường/xã</p>
-        <div class="box"><h5><i class="fa-solid fa-database" style="color:#2563eb"></i> Danh mục ảnh theo tháng</h5>
+        <div class="box"><h5><i class="fa-solid fa-database"></i> Danh mục ảnh theo tháng</h5>
             <table class="tbl"><tr><th>Chỉ số</th><th class="r">Tổng tháng</th><th class="r">Ảnh thật</th><th class="r">Nội suy</th><th>Khoảng thời gian</th></tr>${catalogRows()}</table></div>
-        <div class="box"><h5><i class="fa-solid fa-scale-balanced" style="color:#7c3aed"></i> Độ tin cậy của tháng nội suy</h5>${validationTable()}</div>
-        <div class="box"><h5><i class="fa-solid fa-gears" style="color:#059669"></i> Xử lý lại dữ liệu (GeoTIFF → COG → nội suy → PostGIS → web)</h5>
+        <div class="box"><h5><i class="fa-solid fa-scale-balanced"></i> Độ tin cậy của tháng nội suy</h5>${validationTable()}</div>
+        <div class="box"><h5><i class="fa-solid fa-gears"></i> Xử lý lại dữ liệu (GeoTIFF → COG → nội suy → PostGIS → web)</h5>
             ${Backend.online ? `<p style="font-size:12px;margin:0 0 8px;line-height:1.6">Chép ảnh GEE mới (tên <code class="k">LST_HCMC_YYYY_MM.tif</code>, <code class="k">NDVI_HCMC_YYYY_MM.tif</code>, <code class="k">TDVI_HCMC_YYYY_MM.tif</code>) vào thư mục nguồn rồi bấm xử lý. Ảnh thật mới sẽ tự thay thế tháng nội suy tương ứng.</p>
             <div class="field-row" style="grid-template-columns:1fr auto;align-items:end"><div><span class="lbl">Thư mục ảnh GeoTIFF</span><input class="inp" id="admInput" value="D:/data tiff"></div>
                 <label class="mini-toggle" style="margin-bottom:8px"><input type="checkbox" id="admForce"> Làm lại toàn bộ</label></div>
@@ -93,7 +93,7 @@ async function admUsers() {
             <td style="font-size:11px">${esc(x.created || '–')}</td><td style="font-size:11px">${esc(x.last_login || '–')}</td>
             <td class="r" style="white-space:nowrap"><button class="btn" data-pw="${esc(x.u)}" title="Đổi mật khẩu"><i class="fa-solid fa-key"></i></button> <button class="btn danger" data-del="${esc(x.u)}" title="Xoá" ${x.u === USER.u ? 'disabled' : ''}><i class="fa-solid fa-trash"></i></button></td></tr>`).join('')}</table>
         <div id="pwBox"></div></div>
-        <div class="box"><h5><i class="fa-solid fa-user-plus" style="color:#2563eb"></i> Thêm tài khoản</h5>
+        <div class="box"><h5><i class="fa-solid fa-user-plus"></i> Thêm tài khoản</h5>
             <div class="field-row"><input class="inp" id="nuU" placeholder="Tên đăng nhập"><input class="inp" id="nuN" placeholder="Họ tên"></div>
             <div class="field-row" style="margin-top:8px"><input class="inp" id="nuP" type="password" placeholder="Mật khẩu (≥ 6 ký tự)"><select class="inp" id="nuR"><option value="user">Người dùng (chỉ xem)</option><option value="admin">Quản trị viên</option></select></div>
             <button class="btn primary" id="nuAdd" style="margin-top:10px"><i class="fa-solid fa-plus"></i> Thêm</button></div></div>`;
@@ -244,29 +244,29 @@ function archOverview(s) {
     const v = DATA.validation || {};
     const node = (col, icon, h, sub, items) => `<div class="node"><div class="ic" style="background:${col}"><i class="fa-solid ${icon}"></i></div><h6>${h}</h6><p>${sub}</p><ul>${items.map(x => `<li>${x}</li>`).join('')}</ul></div>`;
     return `<div><h3>Kiến trúc lưu trữ &amp; truy vấn dữ liệu lớn viễn thám</h3>
-        <p class="d">${Backend.online ? '<span style="color:var(--ok);font-weight:700">● Đang chạy qua máy chủ API + PostgreSQL/PostGIS</span>' : '<span style="color:var(--warn);font-weight:700">● Chế độ offline</span> – hiển thị bản chụp tĩnh; số liệu kiến trúc chỉ có khi chạy máy chủ API'}</p>
+        <p class="d">${Backend.online ? '<span style="color:var(--ok);font-weight:600">Đang chạy qua máy chủ API và PostgreSQL/PostGIS.</span>' : '<span style="color:var(--warn);font-weight:600">Chế độ không máy chủ:</span> hiển thị bản chụp tĩnh; số liệu kiến trúc chỉ có khi chạy máy chủ API.'}</p>
         <div class="arch">
-            ${node('linear-gradient(135deg,#f97316,#ea580c)', 'fa-box-archive', 'Object Storage', `bucket <b>${s ? esc(s.object_store.bucket) : 'rs-data'}</b>`,
+            ${node('#9c5b12', 'fa-box-archive', 'Object Storage', `bucket <b>${s ? esc(s.object_store.bucket) : 'rs-data'}</b>`,
                 [`<b>${tot}</b> ảnh GeoTIFF chuẩn <b>COG</b>`, 'khối 256×256, nén DEFLATE', 'kim tự tháp overview 2×…32×', s ? `dung lượng <b>${fmtBytes(cogBytes)}</b>` : 'HTTP Range Request'])}
-            ${node('linear-gradient(135deg,#2563eb,#1d4ed8)', 'fa-database', 'PostgreSQL / PostGIS', 'metadata · vector · thống kê',
+            ${node('#0d6e78', 'fa-database', 'PostgreSQL / PostGIS', 'metadata · vector · thống kê',
                 [`<b>${c ? c.rasters : tot}</b> dòng <code>raster_metadata</code>`, `<b>${c ? fmtInt(c.ts_rows) : '–'}</b> dòng chuỗi thời gian`, `phân vùng theo năm (<b>${s ? s.partitions.length : 11}</b> bảng con)`, `chỉ mục không gian <b>GiST</b>`])}
-            ${node('linear-gradient(135deg,#059669,#047857)', 'fa-bolt', 'API truy vấn (FastAPI)', 'REST · JSON / GeoJSON',
+            ${node('#2b8a3e', 'fa-bolt', 'API truy vấn (FastAPI)', 'REST · JSON / GeoJSON',
                 ['toạ độ · vùng · thời gian', 'loại chỉ số · ngưỡng', 'tile XYZ từ COG', Backend.online ? '<a href="docs" target="_blank">Swagger /docs ↗</a>' : 'Swagger /docs'])}
-            ${node('linear-gradient(135deg,#7c3aed,#6d28d9)', 'fa-map-location-dot', 'WebGIS', 'MapLibre GL · deck.gl',
+            ${node('#3e4b48', 'fa-map-location-dot', 'WebGIS', 'MapLibre GL · deck.gl',
                 [`${N} phường/xã · 2D/3D`, 'xếp hạng, lọc ngưỡng', 'chuỗi thời gian, thống kê', 'xuất CSV/GeoJSON/PNG'])}
         </div>
         <div class="sub-h" style="margin-top:4px">Đặc điểm 5V của dữ liệu</div>
         <div class="v5">
-            <div><b>Volume</b><span>${tot} ảnh × ${fmtNum((pix || 4609 * 4386) / 1e6, 1)} triệu pixel ≈ ${fmtNum((tot * 4609 * 4386) / 1e9, 1)} tỉ giá trị${cogBytes ? ` (${fmtBytes(cogBytes)})` : ''}</span></div>
-            <div><b>Velocity</b><span>Ảnh mới theo tháng; nạp lại tự động, ảnh thật thay tháng nội suy</span></div>
-            <div><b>Variety</b><span>Raster (COG) + vector (ranh giới) + chuỗi thời gian 3 chỉ số</span></div>
-            <div><b>Veracity</b><span>${tot - fill} tháng ảnh thật, ${fill} tháng nội suy có gắn nhãn, kiểm định chéo 4-fold${(() => { const s = Object.values(v.NDVI || {}).find(x => x.selected); return s ? ` (NDVI r = ${s.r.toFixed(2)})` : ''; })()}</span></div>
-            <div><b>Value</b><span>Xếp hạng nóng – khô hạn – thiếu cây xanh cho 168 phường/xã</span></div>
+            <div><b>Khối lượng (Volume)</b><span>${tot} ảnh × ${fmtNum((pix || 4609 * 4386) / 1e6, 1)} triệu ô ảnh ≈ ${fmtNum((tot * 4609 * 4386) / 1e9, 1)} tỉ giá trị${cogBytes ? ` (${fmtBytes(cogBytes)})` : ''}</span></div>
+            <div><b>Tốc độ (Velocity)</b><span>Ảnh mới theo tháng; nạp lại tự động, ảnh thật thay tháng nội suy</span></div>
+            <div><b>Đa dạng (Variety)</b><span>Ảnh (COG) + ranh giới phường + chuỗi thời gian 3 chỉ số</span></div>
+            <div><b>Độ tin cậy (Veracity)</b><span>${tot - fill} tháng ảnh thật, ${fill} tháng nội suy có gắn nhãn, kiểm định chéo 4-fold${(() => { const s = Object.values(v.NDVI || {}).find(x => x.selected); return s ? ` (NDVI r = ${s.r.toFixed(2)})` : ''; })()}</span></div>
+            <div><b>Giá trị (Value)</b><span>Xếp hạng nóng – khô hạn – thiếu cây xanh cho 168 phường/xã</span></div>
         </div>
-        <div class="box" style="margin-bottom:0"><h5><i class="fa-solid fa-route" style="color:#059669"></i> Luồng một truy vấn</h5>
+        <div class="box" style="margin-bottom:0"><h5><i class="fa-solid fa-route"></i> Luồng một truy vấn</h5>
             <ol style="margin:0;padding-left:18px;font-size:12px;line-height:1.75">
                 <li><b>PostGIS</b> lọc danh sách ảnh theo thời gian + loại chỉ số + không gian (<code class="k">ST_Intersects</code>, chỉ mục GiST, partition pruning).</li>
-                <li><b>Object Storage</b>: chỉ đọc đúng khối pixel cần thiết trong ảnh COG (không tải cả file hàng chục MB).</li>
+                <li><b>Object Storage</b>: chỉ đọc đúng khối ô ảnh cần thiết trong ảnh COG (không tải cả file hàng chục MB).</li>
                 <li><b>API</b> áp ngưỡng, thống kê và trả JSON/GeoJSON cho <b>WebGIS</b>.</li>
             </ol></div></div>`;
 }
@@ -312,7 +312,7 @@ function qSummary(t, j) {
     if (t === 'point') {
         if (!j.items?.length) return esc(j.message || 'Không có dữ liệu');
         return `Phường: <b>${esc(j.ward?.name || 'ngoài ranh giới')}</b> · ${j.stats.n}/${j.items.length} tháng có giá trị · TB <b>${fmtU(k, j.stats.mean)}</b> (min ${fmt(k, j.stats.min)}, max ${fmt(k, j.stats.max)})<br>
-            PostGIS ${j.timing.db_ms} ms · đọc ${j.io.blocks_read} khối COG ${j.timing.cog_read_ms} ms · giải nén ${fmtNum(j.io.pixels_decoded / 1e6, 1)} triệu / ${fmtNum(j.io.pixels_full_read / 1e9, 2)} tỉ pixel
+            PostGIS ${j.timing.db_ms} ms · đọc ${j.io.blocks_read} khối COG ${j.timing.cog_read_ms} ms · giải nén ${fmtNum(j.io.pixels_decoded / 1e6, 1)} triệu / ${fmtNum(j.io.pixels_full_read / 1e9, 2)} tỉ ô ảnh
             <div style="margin-top:6px"><button class="btn" id="qShowPt"><i class="fa-solid fa-map-pin"></i> Hiện trên bản đồ</button></div>`;
     }
     if (t === 'region') {
@@ -362,20 +362,20 @@ function archDb(s) {
     if (!s) return `<div><h3>CSDL PostgreSQL/PostGIS</h3>${needServer('Thông tin CSDL')}</div>`;
     const c = s.counts, pr = s.pruning_demo;
     return `<div><h3>CSDL PostgreSQL ${esc(c.pg_version)} + PostGIS ${esc(c.postgis)}</h3><p class="d">Dung lượng CSDL ${fmtBytes(c.db_bytes)} · mở bằng <b>pgAdmin 4</b>: Servers → PostgreSQL → Databases → <b>geobigdata</b> → Schemas → public → Tables</p>
-        <div class="box"><h5><i class="fa-solid fa-table" style="color:#2563eb"></i> Bảng chính</h5><table class="tbl">
+        <div class="box"><h5><i class="fa-solid fa-table"></i> Bảng chính</h5><table class="tbl">
             <tr><th>Bảng</th><th>Vai trò</th><th class="r">Số dòng</th></tr>
             <tr><td><code class="k">raster_metadata</code></td><td>Danh mục ảnh COG: khoá đối tượng, hộp bao (geometry), CRS, overview, thống kê, nguồn thật/nội suy</td><td class="r">${fmtInt(c.rasters)}</td></tr>
             <tr><td><code class="k">time_series_stats</code></td><td>Chuỗi TB/độ lệch/độ phủ theo phường × tháng × chỉ số (phân vùng theo năm)</td><td class="r">${fmtInt(c.ts_rows)}</td></tr>
             <tr><td><code class="k">ward_boundary</code></td><td>Ranh giới 168 phường/xã (MultiPolygon, EPSG:4326) + dân số, diện tích</td><td class="r">${fmtInt(c.wards)}</td></tr>
             <tr><td><code class="k">app_user</code> · <code class="k">user_session</code> · <code class="k">activity_log</code></td><td>Tài khoản (PBKDF2), phiên đăng nhập, nhật ký</td><td class="r">${fmtInt(c.users)} tài khoản</td></tr>
             <tr><td><code class="k">gapfill_validation</code> · <code class="k">benchmark_result</code></td><td>Kiểm định nội suy · kết quả đo hiệu năng</td><td class="r">–</td></tr></table></div>
-        <div class="box"><h5><i class="fa-solid fa-layer-group" style="color:#7c3aed"></i> Phân vùng theo thời gian (Declarative Partitioning)</h5>
+        <div class="box"><h5><i class="fa-solid fa-layer-group"></i> Phân vùng theo thời gian (Declarative Partitioning)</h5>
             <p style="font-size:12px;margin:0 0 8px">Truy vấn <code class="k">${esc(pr.query)}</code> chỉ quét <b>${pr.partitions_scanned.length}/${pr.partitions_total}</b> phân vùng: ${pr.partitions_scanned.map(x => `<code class="k">${esc(x)}</code>`).join(' ')}</p>
             <table class="tbl"><tr><th>Phân vùng</th><th>Khoảng</th><th class="r">Số dòng</th><th class="r">Dung lượng</th></tr>
             ${s.partitions.map(p => `<tr><td class="mono">${esc(p.partition)}</td><td style="font-size:11px">${esc(p.bound.replace('FOR VALUES ', ''))}</td><td class="r">${fmtInt(p.rows)}</td><td class="r">${fmtBytes(p.bytes)}</td></tr>`).join('')}</table></div>
-        <div class="box"><h5><i class="fa-solid fa-diagram-project" style="color:#059669"></i> Chỉ mục không gian GiST (R-Tree)</h5>
+        <div class="box"><h5><i class="fa-solid fa-diagram-project"></i> Chỉ mục không gian GiST (R-Tree)</h5>
             ${s.spatial_indexes.map(x => `<div class="mono" style="font-size:11px;margin:3px 0">${esc(x.indexdef)}</div>`).join('')}</div>
-        <div class="box" style="margin-bottom:0"><h5><i class="fa-solid fa-terminal" style="color:#0f172a"></i> Thử trong pgAdmin 4 (Query Tool)</h5>
+        <div class="box" style="margin-bottom:0"><h5><i class="fa-solid fa-terminal"></i> Thử trong pgAdmin 4 (Query Tool)</h5>
 <pre class="log">-- Phường có LST TB năm 2020 > 35 °C và NDVI < 0.3
 SELECT w.loai || ' ' || w.ten_xa AS phuong, round(a.lst::numeric, 2) AS lst, round(a.ndvi::numeric, 3) AS ndvi
 FROM fn_ward_period_avg('2020-01-01', '2020-12-01') a JOIN ward_boundary w USING (ward_id)
@@ -403,7 +403,7 @@ function archPerf(s) {
     return `<div><h3>Đánh giá hiệu năng</h3><p class="d">So sánh cách đọc file GeoTIFF truyền thống với kiến trúc COG + PostGIS (lần đo gần nhất${s.benchmark[0] ? ': ' + esc(s.benchmark[0].run_at) : ''}).</p>
         ${isAdmin() ? `<div style="margin-bottom:12px"><button class="btn primary" id="benchRun"><i class="fa-solid fa-gauge-high"></i> Chạy đo hiệu năng (~1–2 phút)</button><pre class="log" id="benchLog" hidden></pre></div>` : ''}
         ${blocks || '<div class="box"><p style="margin:0;font-size:12px">Chưa có kết quả đo. Quản trị viên bấm “Chạy đo hiệu năng” hoặc chạy <code class="k">python -m backend.benchmark</code>.</p></div>'}
-        <div class="box"><h5><i class="fa-solid fa-scale-balanced" style="color:#7c3aed"></i> Độ tin cậy tháng nội suy</h5>${v}</div></div>`;
+        <div class="box"><h5><i class="fa-solid fa-scale-balanced"></i> Độ tin cậy tháng nội suy</h5>${v}</div></div>`;
 }
 
 function bindArch(p) {

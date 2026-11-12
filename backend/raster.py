@@ -8,6 +8,7 @@ XỬ LÝ ẢNH VIỄN THÁM (rasterio / GDAL)
 """
 import glob
 import io
+import json
 import math
 import os
 import re
@@ -296,7 +297,75 @@ def zonal_stats(arr, labels, n, ward_pixels):
 
 
 # =====================================================================
-# 4. ẢNH PNG 8-BIT CHO WEB (đọc từ overview 4x của COG ≈ 120 m)
+# 4. CẮT THEO RANH GIỚI TP.HCM
+# ---------------------------------------------------------------------
+# Ảnh GEE có tháng xuất theo đúng ranh giới thành phố, có tháng xuất cả khung chữ nhật
+# (lộ biển và tỉnh lân cận, thấy rõ đường ghép giữa các cảnh Landsat chụp khác ngày).
+# Mọi ảnh hiển thị trên web (PNG 120 m, tile 30 m) đều cắt theo hợp 168 phường/xã cho đồng nhất.
+# Thống kê theo phường không đổi vì vốn chỉ tính các ô ảnh nằm trong phường.
+# =====================================================================
+_CLIP = {}
+
+
+def _geom_bounds(g):
+    xs, ys = [], []
+
+    def walk(c):
+        if isinstance(c[0], (int, float)):
+            xs.append(c[0])
+            ys.append(c[1])
+        else:
+            for cc in c:
+                walk(cc)
+    walk(g['coordinates'])
+    return min(xs), min(ys), max(xs), max(ys)
+
+
+def clip_shapes(crs='EPSG:3857'):
+    """Ranh giới 168 phường/xã chiếu sang hệ toạ độ crs (lưu đệm, kèm hộp bao để lọc nhanh)."""
+    key = str(crs)
+    if key not in _CLIP:
+        with open(config.WARDS_GEOJSON, encoding='utf-8') as f:
+            feats = json.load(f)['features']
+        out = []
+        for ft in feats:
+            g = transform_geom('EPSG:4326', crs, ft['geometry'])
+            out.append((g, _geom_bounds(g)))
+        _CLIP[key] = out
+    return _CLIP[key]
+
+
+def clip_mask(transform, shape, crs='EPSG:3857'):
+    """Mặt nạ True = ô nằm trong TP.HCM (ô chạm ranh giới cũng tính).
+    Trả về None nếu cả lưới nằm ngoài thành phố."""
+    h, w = shape
+    xa, ya = transform * (0, 0)
+    xb, yb = transform * (w, h)
+    minx, maxx, miny, maxy = min(xa, xb), max(xa, xb), min(ya, yb), max(ya, yb)
+    sel = [g for g, b in clip_shapes(crs) if b[0] <= maxx and b[2] >= minx and b[1] <= maxy and b[3] >= miny]
+    if not sel:
+        return None
+    return rasterize([(g, 1) for g in sel], out_shape=shape, transform=transform, fill=0, dtype='uint8',
+                     all_touched=True).astype(bool)
+
+
+def clip_png_bytes(data, mask):
+    """Xoá (đặt 0 = không có dữ liệu) các ô ngoài TP.HCM trong ảnh PNG 8-bit đã mã hoá.
+    Trả về None nếu ảnh vốn đã được cắt."""
+    arr = np.array(Image.open(io.BytesIO(data)))
+    if arr.shape != mask.shape:
+        raise ValueError(f'Ảnh {arr.shape} khác lưới web {mask.shape}')
+    if not (arr[~mask] != 0).any():
+        return None
+    arr = arr.copy()
+    arr[~mask] = 0
+    buf = io.BytesIO()
+    Image.fromarray(arr.astype('uint8')).save(buf, format='PNG', optimize=True)
+    return buf.getvalue()
+
+
+# =====================================================================
+# 5. ẢNH PNG 8-BIT CHO WEB (đọc từ overview 4x của COG ≈ 120 m)
 # =====================================================================
 class WebGrid:
     """Lưới ảnh hiển thị chung (EPSG:3857, ~120 m) cho mọi ảnh trên web."""
@@ -309,6 +378,9 @@ class WebGrid:
 
     def as_dict(self):
         return {'width': self.width, 'height': self.height, 'bounds': self.bounds}
+
+    def clip_mask(self):
+        return clip_mask(self.transform, (self.height, self.width))
 
 
 def best_overview_level(path, target_res):
@@ -323,7 +395,8 @@ def best_overview_level(path, target_res):
     return level
 
 
-def web_png_bytes(path, grid: WebGrid, index):
+def web_png_bytes(path, grid: WebGrid, index, mask=None):
+    """mask: mặt nạ TP.HCM trên lưới web (grid.clip_mask()); ô ngoài mặt nạ = không có dữ liệu."""
     lo, hi = config.ENCODE_RANGE[index]
     level = best_overview_level(path, config.WEB_RES)
     kw = {'overview_level': level} if level is not None else {}
@@ -334,6 +407,8 @@ def web_png_bytes(path, grid: WebGrid, index):
                   dst_crs='EPSG:3857', resampling=Resampling.average, src_nodata=np.nan, dst_nodata=np.nan)
     enc = np.zeros(dst.shape, dtype='uint8')
     good = np.isfinite(dst)
+    if mask is not None:
+        good &= mask
     enc[good] = np.clip(np.round((dst[good] - lo) / (hi - lo) * 254) + 1, 1, 255).astype('uint8')
     buf = io.BytesIO()
     Image.fromarray(enc, mode='L').save(buf, format='PNG', optimize=True)
@@ -341,7 +416,7 @@ def web_png_bytes(path, grid: WebGrid, index):
 
 
 # =====================================================================
-# 5. TILE XYZ (kim tự tháp phục vụ WebGIS) + TRUY VẤN ĐIỂM / VÙNG
+# 6. TILE XYZ (kim tự tháp phục vụ WebGIS) + TRUY VẤN ĐIỂM / VÙNG
 # =====================================================================
 def tile_bounds(z, x, y):
     size = 2 * WEB_MERCATOR_HALF / (2 ** z)
@@ -379,10 +454,14 @@ def render_tile(path, z, x, y, vmin, vmax, colors, size=256):
         if not np.isfinite(arr).any():
             return None
         dst = np.full((size, size), np.nan, dtype='float32')
+        tile_tr = transform_from_bounds(*tb, size, size)
         reproject(arr, dst, src_transform=src.window_transform(win), src_crs=src.crs,
-                  dst_transform=transform_from_bounds(*tb, size, size), dst_crs='EPSG:3857',
+                  dst_transform=tile_tr, dst_crs='EPSG:3857',
                   resampling=Resampling.nearest, src_nodata=np.nan, dst_nodata=np.nan)
-    good = np.isfinite(dst)
+    inside = clip_mask(tile_tr, (size, size))
+    if inside is None:
+        return None
+    good = np.isfinite(dst) & inside
     if not good.any():
         return None
     lut = palette_lut(colors)

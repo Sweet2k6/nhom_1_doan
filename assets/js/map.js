@@ -24,6 +24,8 @@ function applyData(d, w) {
         walk(f.geometry.coordinates);
         return { i, ...p, name: `${p.loai} ${p.ten_xa}`, bbox: [x0, y0, x1, y1], c: [(x0 + x1) / 2, (y0 + y1) / 2], key: fold(`${p.loai} ${p.ten_xa}`), nkey: fold(p.ten_xa) };
     });
+    META.forEach(m => m.lp = labelPoint(m.i));
+    if (typeof D3 !== 'undefined' && D3.overlay) D3.build();
     ALL_MONTHS = [...new Set(IDX.flatMap(k => DATA.indices[k]?.months || []))].sort();
     if (!S.from || !ALL_MONTHS.includes(S.from)) S.from = ALL_MONTHS[0];
     if (!S.to || !ALL_MONTHS.includes(S.to)) S.to = ALL_MONTHS[ALL_MONTHS.length - 1];
@@ -96,10 +98,10 @@ function computeAll() {
 }
 function ctxLabel(c = CUR.c, idx = S.idx) {
     const n = CUR.M[idx].length;
-    if (c.type === 'period') return `Trung bình <b>${ymLabel(c.from)} – ${ymLabel(c.to)}</b> · ${n} tháng`;
-    if (c.type === 'year') return `Năm <b>${c.year}</b> · TB ${n} tháng`;
+    if (c.type === 'period') return `Trung bình <b>${ymLabel(c.from)}–${ymLabel(c.to)}</b> (${n} tháng)`;
+    if (c.type === 'year') return `Năm <b>${c.year}</b>, trung bình ${n} tháng`;
     const used = CUR.M[idx][0];
-    return used && used !== c.ym ? `Tháng <b>${ymLabel(c.ym)}</b> (gần nhất: ${ymLabel(used)})` : `Tháng <b>${ymLabel(c.ym)}</b>`;
+    return used && used !== c.ym ? `Tháng <b>${ymLabel(c.ym)}</b> (dùng tháng gần nhất ${ymLabel(used)})` : `Tháng <b>${ymLabel(c.ym)}</b>`;
 }
 const plainCtx = () => ctxLabel().replace(/<\/?b>/g, '');
 // số tháng ảnh thật / nội suy trong các tháng đang dùng
@@ -113,41 +115,58 @@ function srcCount(idx = S.idx, months = CUR.M[idx]) {
 // BẢN ĐỒ
 // =====================================================================
 const ESRI = s => [`https://server.arcgisonline.com/ArcGIS/rest/services/${s}/MapServer/tile/{z}/{y}/{x}`];
+// Google Maps: lyrs=m bản đồ đường phố (chữ tiếng Việt), lyrs=h chỉ lớp tên đường/địa danh
+const GOOGLE = lyrs => [0, 1, 2, 3].map(i => `https://mt${i}.google.com/vt/lyrs=${lyrs}&hl=vi&gl=VN&x={x}&y={y}&z={z}`);
 const BASEMAPS = {
-    light: { base: ESRI('Canvas/World_Light_Gray_Base'), labels: ESRI('Canvas/World_Light_Gray_Reference'), maxzoom: 16, attr: 'Tiles © Esri — Esri, HERE, Garmin, © OpenStreetMap' },
-    street: { base: ESRI('World_Street_Map'), labels: null, maxzoom: 19, attr: 'Tiles © Esri — Esri, HERE, Garmin, © OpenStreetMap' },
-    sat: { base: ESRI('World_Imagery'), labels: ESRI('Reference/World_Boundaries_and_Places'), maxzoom: 19, attr: 'Tiles © Esri — Maxar, Earthstar Geographics' },
-    topo: { base: ESRI('World_Topo_Map'), labels: null, maxzoom: 19, attr: 'Tiles © Esri — Esri, HERE, Garmin, © OpenStreetMap' }
+    light: { name: 'Bản đồ trắng', base: ESRI('Canvas/World_Light_Gray_Base'), labels: ESRI('Canvas/World_Light_Gray_Reference'), maxzoom: 16, attr: 'Bản đồ nền © Esri, HERE, Garmin, © OpenStreetMap' },
+    google: { name: 'Google Maps', base: GOOGLE('m'), labels: null, maxzoom: 20, attr: 'Bản đồ nền © Google' },
+    street: { name: 'Đường phố', base: ESRI('World_Street_Map'), labels: null, maxzoom: 19, attr: 'Bản đồ nền © Esri, HERE, Garmin, © OpenStreetMap' },
+    topo: { name: 'Địa hình', base: ESRI('World_Topo_Map'), labels: null, maxzoom: 19, attr: 'Bản đồ nền © Esri, HERE, Garmin, © OpenStreetMap' }
 };
 const EMPTY_PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
 const HOME_BOUNDS = [[106.33, 10.33], [107.6, 11.52]];
 const PAGE_BASE = location.href.replace(/[?#].*$/, '').replace(/[^/]*$/, '');
 
+const mapBg = () => THEME.dark ? '#19211f' : '#e6eae8';
 const map = new maplibregl.Map({
     container: 'map',
-    style: { version: 8, sources: {}, layers: [{ id: 'bg', type: 'background', paint: { 'background-color': '#e8eef5' } }] },
-    center: [106.9, 12.4], zoom: 5.4, maxPitch: 70,
-    preserveDrawingBuffer: true, antialias: true, attributionControl: { compact: true }, dragRotate: false
+    style: { version: 8, sources: {}, layers: [{ id: 'bg', type: 'background', paint: { 'background-color': mapBg() } }] },
+    center: [106.9, 12.4], zoom: 5.4, maxPitch: 75,
+    preserveDrawingBuffer: true, antialias: true, attributionControl: { compact: true }, dragRotate: false,
+    renderWorldCopies: false, fadeDuration: 200
 });
 map.touchZoomRotate.disableRotation();
 map.addControl(new maplibregl.ScaleControl({ maxWidth: 120, unit: 'metric' }), 'bottom-right');
 const mapLoaded = new Promise(r => map.on('load', r));
 
 function addBasemap(key) {
-    const b = BASEMAPS[key];
+    const b = BASEMAPS[key] || BASEMAPS.light;
     const before = map.getLayer('px-a') ? 'px-a' : undefined;
     for (const id of ['base', 'labels']) { if (map.getLayer(id)) map.removeLayer(id); if (map.getSource(id)) map.removeSource(id); }
     map.addSource('base', { type: 'raster', tiles: b.base, tileSize: 256, attribution: b.attr, maxzoom: b.maxzoom });
     map.addLayer({ id: 'base', type: 'raster', source: 'base', paint: { 'raster-fade-duration': 250, ...basePaint() } }, before);
     if (b.labels) {
         map.addSource('labels', { type: 'raster', tiles: b.labels, tileSize: 256, maxzoom: b.maxzoom });
-        map.addLayer({ id: 'labels', type: 'raster', source: 'labels', paint: { 'raster-opacity': 0.95 }, layout: { visibility: S.view === '3D' ? 'none' : 'visible' } });
+        map.addLayer({ id: 'labels', type: 'raster', source: 'labels', paint: { 'raster-opacity': 0.95 }, layout: { visibility: labelsVisible() ? 'visible' : 'none' } });
     }
 }
-// Ở chế độ 3D làm nhạt bản đồ nền để các khối phường nổi bật
+const labelsVisible = () => S.labels && S.view !== '3D';
+function applyLabels() { if (map.getLayer('labels')) map.setLayoutProperty('labels', 'visibility', labelsVisible() ? 'visible' : 'none'); }
+// Ở chế độ 3D làm nhạt bản đồ nền để các khối phường nổi bật; giao diện tối: hạ độ sáng nền để không chói
 function basePaint() {
-    const d3 = S.view === '3D';
-    return { 'raster-saturation': d3 ? -0.65 : 0, 'raster-brightness-max': d3 ? 0.82 : 1, 'raster-contrast': d3 ? -0.1 : 0 };
+    const d3 = S.view === '3D', dk = THEME.dark;
+    return { 'raster-saturation': d3 ? -0.65 : (dk ? -0.35 : 0), 'raster-brightness-max': d3 ? (dk ? 0.5 : 0.84) : (dk ? 0.62 : 1), 'raster-contrast': d3 ? -0.1 : (dk ? -0.05 : 0) };
+}
+// màu viền / nét theo giao diện sáng-tối
+const inkRGB = () => THEME.dark ? '#e5ebe9' : '#1d2725';
+function applyThemeToMap() {
+    if (!map.getLayer('bg')) return;
+    map.setPaintProperty('bg', 'background-color', mapBg());
+    applyBasePaint();
+    if (map.getLayer('province-line')) map.setPaintProperty('province-line', 'line-color', inkRGB());
+    if (map.getLayer('graticule')) map.setPaintProperty('graticule', 'line-color', THEME.dark ? '#8f9c98' : '#3e4b48');
+    if (map.getLayer('ward-sel')) map.setPaintProperty('ward-sel', 'line-color', inkRGB());
+    if (map.getLayer('ward-line')) applyLayerPaint();
 }
 function applyBasePaint() {
     if (!map.getLayer('base')) return;
@@ -165,7 +184,7 @@ function setupLayers() {
     const beforeLabels = () => map.getLayer('labels') ? 'labels' : undefined;
     for (const id of ['px-a', 'px-b']) {
         map.addSource(id, { type: 'image', url: EMPTY_PNG, coordinates: hasPx ? overlayCoords() : [[106, 11], [107, 11], [107, 10], [106, 10]] });
-        map.addLayer({ id, type: 'raster', source: id, paint: { 'raster-opacity': 0, 'raster-opacity-transition': { duration: 550 }, 'raster-resampling': 'nearest', 'raster-fade-duration': 0 } }, beforeLabels());
+        map.addLayer({ id, type: 'raster', source: id, paint: { 'raster-opacity': 0, 'raster-opacity-transition': { duration: 550 }, 'raster-resampling': pxResampling(), 'raster-fade-duration': 0 } }, beforeLabels());
     }
     // tile XYZ cắt trực tiếp từ COG (máy chủ API) – hiện khi phóng to ở chế độ từng tháng
     map.addSource('cog-tiles', { type: 'raster', tiles: [EMPTY_PNG], tileSize: 256, minzoom: 10, maxzoom: 16 });
@@ -177,11 +196,11 @@ function setupLayers() {
         paint: { 'fill-color': ['to-color', ['coalesce', ['feature-state', 'c'], '#e2e8f0']], 'fill-opacity': wardFillOpacity(), 'fill-opacity-transition': { duration: 500 } }
     }, beforeLabels());
     map.addLayer({ id: 'ward-line', type: 'line', source: 'wards', paint: wardLinePaint() }, beforeLabels());
-    map.addLayer({ id: 'ward-sel-glow', type: 'line', source: 'wards', filter: ['==', ['get', 'idx'], -1], paint: { 'line-color': '#f59e0b', 'line-width': 9, 'line-blur': 6, 'line-opacity': 0.55 } });
-    map.addLayer({ id: 'ward-sel', type: 'line', source: 'wards', filter: ['==', ['get', 'idx'], -1], paint: { 'line-color': '#b45309', 'line-width': 2.8 } });
+    map.addLayer({ id: 'ward-sel-glow', type: 'line', source: 'wards', filter: ['==', ['get', 'idx'], -1], paint: { 'line-color': CFG[S.idx].color, 'line-width': 10, 'line-blur': 7, 'line-opacity': 0.6 } });
+    map.addLayer({ id: 'ward-sel', type: 'line', source: 'wards', filter: ['==', ['get', 'idx'], -1], paint: { 'line-color': inkRGB(), 'line-width': 2.6 } });
     if (PROVINCE) {
         map.addSource('province', { type: 'geojson', data: PROVINCE });
-        map.addLayer({ id: 'province-line', type: 'line', source: 'province', paint: { 'line-color': '#0f172a', 'line-width': 1.8, 'line-opacity': 0.85 } });
+        map.addLayer({ id: 'province-line', type: 'line', source: 'province', paint: { 'line-color': inkRGB(), 'line-width': 1.8, 'line-opacity': 0.85 } });
     }
     map.addSource('graticule', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
     map.addLayer({ id: 'graticule', type: 'line', source: 'graticule', layout: { visibility: 'none' }, paint: { 'line-color': '#334155', 'line-width': 0.7, 'line-opacity': 0.45, 'line-dasharray': [3, 3] } });
@@ -195,12 +214,15 @@ function wardFillOpacity() {
     return ['case', ['==', ['feature-state', 'm'], 0], 0.45, 0.84];
 }
 function wardLinePaint() {
-    const pixel = S.layer === 'pixel';
+    const pixel = S.layer === 'pixel', dk = THEME.dark;
+    const thin = pixel ? (dk ? 'rgba(229,235,233,0.4)' : 'rgba(29,39,37,0.45)') : (dk ? 'rgba(17,24,22,0.75)' : 'rgba(255,255,255,0.9)');
     return {
-        'line-color': ['case', ['boolean', ['feature-state', 'hover'], false], '#0f172a', ['==', ['feature-state', 'm'], 1], '#1e1b4b', pixel ? 'rgba(15,23,42,0.45)' : 'rgba(255,255,255,0.9)'],
+        'line-color': ['case', ['boolean', ['feature-state', 'hover'], false], inkRGB(), ['==', ['feature-state', 'm'], 1], dk ? '#5ab4bd' : '#0d6e78', thin],
         'line-width': ['case', ['boolean', ['feature-state', 'hover'], false], 2.6, ['==', ['feature-state', 'm'], 1], 1.8, 0.6]
     };
 }
+// ô ảnh 120 m: nhìn xa thì nội suy mượt, phóng gần thì giữ ô vuông rõ nét
+const pxResampling = () => map.getZoom() < 10.5 ? 'linear' : 'nearest';
 function applyLayerPaint() {
     map.setPaintProperty('ward-fill', 'fill-opacity', wardFillOpacity());
     const p = wardLinePaint();
@@ -208,6 +230,7 @@ function applyLayerPaint() {
     map.setPaintProperty('ward-line', 'line-width', p['line-width']);
     const show2d = S.view === '2D' ? 'visible' : 'none';
     for (const id of ['ward-line', 'ward-sel', 'ward-sel-glow']) map.setLayoutProperty(id, 'visibility', show2d);
+    map.setPaintProperty('ward-sel-glow', 'line-color', CFG[S.idx].color);
 }
 
 // ---------- Tween màu + chiều cao (chuyển cảnh mượt cho cả 2D và 3D) ----------
@@ -238,17 +261,19 @@ function tweenStep(now) {
     TW.raf = done ? 0 : requestAnimationFrame(tweenStep);
 }
 
-const NODATA_RGB = [203, 213, 225], FADE_RGB = [226, 232, 240];
+const NODATA_RGB = [200, 207, 204], FADE_RGB = [228, 232, 230];
 function updateWardStyle(dur = 600, wave = false) {
     const V = CUR.V[S.idx], c = CFG[S.idx];
     const rgb = new Float32Array(N * 3), h = new Float32Array(N);
     const d3 = S.view === '3D', focus = d3 && S.selected != null;
+    // nổi khối: chiều cao có thể theo chỉ số khác với màu (ví dụ màu = nhiệt độ, cao = độ phủ xanh)
+    const hk = S.d3.h === 'same' ? S.idx : S.d3.h, HV = CUR.V[hk], hc = CFG[hk], hmax = HMAX * S.d3.exag;
     for (let i = 0; i < N; i++) {
         let col = colorAt(S.idx, V[i]), hh = 0;
         if (!col) col = NODATA_RGB;
-        else if (d3) hh = (0.06 + clamp((V[i] - c.min) / (c.max - c.min), 0, 1)) * HMAX;
+        if (d3 && isFinite(HV[i])) hh = (0.06 + clamp((HV[i] - hc.min) / (hc.max - hc.min), 0, 1)) * hmax;
         if (CUR.match[i] === 0) { col = mix(col, FADE_RGB, 0.72); hh *= 0.12; }
-        if (focus && i !== S.selected) col = mix(col, FADE_RGB, 0.3);    // 3D: làm nhạt các phường khác để phường đang chọn nổi bật
+        if (focus && i !== S.selected) col = mix(col, THEME.dark ? [28, 37, 35] : FADE_RGB, 0.3);    // 3D: làm nhạt các phường khác để phường đang chọn nổi bật
         rgb.set(col, i * 3); h[i] = hh;
         map.setFeatureState({ source: 'wards', id: i }, { m: CUR.match[i] });
     }
@@ -273,7 +298,7 @@ async function decodePng(idx, ym) {
     const file = DATA.indices[idx].files?.[ym];
     if (!file) throw new Error(`Không có ảnh ${idx} ${ym}`);
     const data = DATA;
-    const src = file + '?v=' + encodeURIComponent(DATA.generated || '');
+    const src = file + (file.includes('?') ? '&' : '?') + 'v=' + encodeURIComponent((DATA.generated || '') + (DATA.png_rev ? '-' + DATA.png_rev : ''));
     const im = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('Không tải được ' + file)); i.src = src; });
     if (data !== DATA) throw new Error('stale');
     const cv = document.createElement('canvas'); cv.width = im.width; cv.height = im.height;
@@ -441,6 +466,39 @@ function drawGrid() {
     frame.innerHTML = html;
 }
 
+// ---------- Điểm nằm trong phường nào (thuật toán tia, dùng cho chế độ nổi khối và điểm đặt nhãn) ----------
+function inRing(x, y, r) {
+    let ins = false;
+    for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+        const xi = r[i][0], yi = r[i][1], xj = r[j][0], yj = r[j][1];
+        if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) ins = !ins;
+    }
+    return ins;
+}
+function wardPolys(i) { const g = WARDS.features[i].geometry; return g.type === 'Polygon' ? [g.coordinates] : (g.type === 'MultiPolygon' ? g.coordinates : []); }
+function inWard(i, x, y) { return wardPolys(i).some(p => inRing(x, y, p[0]) && !p.slice(1).some(h => inRing(x, y, h))); }
+function wardAtLngLat(x, y) {
+    for (const m of META) {
+        const b = m.bbox;
+        if (x < b[0] || x > b[2] || y < b[1] || y > b[3]) continue;
+        if (inWard(m.i, x, y)) return m.i;
+    }
+    return null;
+}
+// điểm đặt thẻ/nhãn: tâm khung bao nếu nằm trong phường, nếu không lấy điểm bên trong gần tâm nhất
+function labelPoint(i) {
+    const m = META[i], b = m.bbox;
+    if (inWard(i, m.c[0], m.c[1])) return m.c;
+    let best = null, bd = Infinity;
+    for (let a = 1; a < 14; a++) for (let c = 1; c < 14; c++) {
+        const x = b[0] + (b[2] - b[0]) * a / 14, y = b[1] + (b[3] - b[1]) * c / 14;
+        if (!inWard(i, x, y)) continue;
+        const d = (x - m.c[0]) ** 2 + (y - m.c[1]) ** 2;
+        if (d < bd) { bd = d; best = [x, y]; }
+    }
+    return best || m.c;
+}
+
 // ---------- Sự kiện chuột ----------
 function wardAtPoint(pt) {
     if (S.view === '3D') return D3.pick(pt);
@@ -454,94 +512,205 @@ function setHover(i) {
     S.hover = i;
 }
 function bindMapEvents() {
-    map.on('move', () => { scheduleGrid(); $('#northSvg').style.transform = `rotate(${-map.getBearing()}deg)`; });
+    map.on('move', () => { scheduleGrid(); $('#northSvg').style.transform = `rotate(${-map.getBearing()}deg)`; placePin(); });
     map.on('zoom', () => D3.onZoom());
-    map.on('mousemove', e => {
-        if (!CUR) return;
-        const i = wardAtPoint(e.point);
-        setHover(i);
-        map.getCanvas().style.cursor = S.picking ? 'crosshair' : (i != null ? 'pointer' : '');
-        const pv = S.layer === 'pixel' && S.view === '2D' ? pixelAt(e.lngLat) : NaN;
-        const shown = isFinite(pv) ? pv : (i != null ? CUR.V[S.idx][i] : NaN);
-        const ro = $('#readout');
-        ro.hidden = false;
-        ro.textContent = `${e.lngLat.lat.toFixed(4)}°N  ${e.lngLat.lng.toFixed(4)}°E` + (isFinite(shown) ? `  ·  ${S.idx} ${fmtU(S.idx, shown)}` : '');
-        legendMarker(shown);
-        showTip(e.point, i, pv);
+    // xoay / kéo xong thì chọn lại nhãn nổi không đè nhau
+    map.on('moveend', () => { if (D3.active && S.d3.labels) D3.update(); });
+    map.on('zoomend', () => {
+        const r = pxResampling();
+        for (const id of ['px-a', 'px-b']) if (map.getLayer(id) && map.getPaintProperty(id, 'raster-resampling') !== r) map.setPaintProperty(id, 'raster-resampling', r);
     });
+    // gom sự kiện rê chuột theo khung hình -> mượt hơn khi rê nhanh
+    let hovRaf = 0, lastEv = null;
+    map.on('mousemove', e => { lastEv = e; if (!hovRaf) hovRaf = requestAnimationFrame(() => { hovRaf = 0; onHover(lastEv); }); });
     map.getCanvas().addEventListener('mouseleave', () => {
+        cancelAnimationFrame(hovRaf); hovRaf = 0;
         setHover(null);
-        $('#tip').hidden = true; $('#readout').hidden = true; legendMarker(NaN);
+        $('#hov').hidden = true; $('#readout').hidden = true; legendMarker(NaN);
     });
+    map.on('dragstart', () => { $('#hov').hidden = true; });
     map.on('click', e => {
         if (!CUR) return;
         if (S.picking) { runPointQuery(e.lngLat); return; }
         const i = wardAtPoint(e.point);
-        if (i != null) selectWard(i, S.view === '3D');
+        if (i == null) { if (S.pin) closePin(); return; }
+        if (S.pin && S.pin.i === i) { closePin(true); return; }   // bấm lại đúng phường đang mở -> đóng thẻ
+        openPin(i, e.lngLat);
+    });
+    $('#pin').addEventListener('click', e => {
+        const b = e.target.closest('button');
+        if (!b || !S.pin) return;
+        const i = S.pin.i;
+        if (b.classList.contains('x')) closePin(true);
+        else if (b.dataset.k) setIndex(b.dataset.k);
+        else if (b.dataset.act === 'detail') showDetail();
+        else if (b.dataset.act === 'cmp') toggleCompare(i);
+        else if (b.dataset.act === 'fly') S.view === '3D' ? D3.flyTo(i) : flyToWard2D(i);
     });
 }
-
-// ---------- Thẻ thông tin khi di chuột lên phường/xã ----------
-let tipKey = '';
-function showTip(pt, i, pv) {
-    const tip = $('#tip');
-    if (i == null) { tip.hidden = true; tipKey = ''; return; }
-    const key = `${i}|${S.idx}|${CUR.ver}|${isFinite(pv) ? pv.toFixed(2) : ''}`;
-    if (key !== tipKey) {
-        tipKey = key;
-        const m = META[i];
-        const vals = IDX.map(k => {
-            const v = CUR.V[k][i], r = CUR.rank[k], col = colorAt(k, v);
-            return `<div class="${k === S.idx ? 'cur' : ''}" style="border-top-color:${col ? rgbStr(col) : '#475569'}"><small>${k}</small><b class="mono">${fmt(k, v)}</b><em>hạng ${r.r[i] || '–'}/${r.n}</em></div>`;
-        }).join('');
-        const v = isFinite(pv) ? pv : CUR.V[S.idx][i];
-        const cls = classOf(S.idx, v);
-        const merge = m.sap_nhap ? (m.sap_nhap.length > 95 ? m.sap_nhap.slice(0, 92) + '…' : m.sap_nhap) : '';
-        tip.innerHTML = `<div class="th"><h4>${esc(m.name)}</h4><span class="type">${esc(m.ma_xa || '')}</span></div>
-            <div class="vals">${vals}</div>
-            <canvas class="spark" width="476" height="68"></canvas>
-            <div class="info">
-                <span>Diện tích</span><span>${m.dtich_km2 != null ? m.dtich_km2.toLocaleString('vi-VN') + ' km²' : '–'}</span>
-                <span>Dân số</span><span>${fmtInt(m.dan_so)} người</span>
-                <span>Mật độ</span><span>${fmtInt(m.matdo_km2)} người/km²</span>
-                ${isFinite(pv) ? `<span>Pixel tại chuột</span><span><b>${fmtU(S.idx, pv)}</b></span>` : ''}
-            </div>
-            ${merge ? `<div class="merge"><b style="color:#94a3b8">Sáp nhập từ:</b> ${esc(merge)}</div>` : ''}
-            <div class="foot"><span>${cls ? `${S.idx}: ${cls}` : 'Không có dữ liệu'}${CUR.match[i] === 1 ? ' · <i class="fa-solid fa-check"></i> thỏa lọc' : ''}</span><span>Bấm để xem chi tiết ›</span></div>`;
-        drawSpark($('canvas.spark', tip), i);
-    }
-    tip.hidden = false;
-    const W = $('#mapwrap').clientWidth, H = $('#mapwrap').clientHeight;
-    const tw = tip.offsetWidth, th = tip.offsetHeight;
-    const x = pt.x + 16 + tw > W - 8 ? pt.x - tw - 16 : pt.x + 16;
-    const y = clamp(pt.y + 16 + th > H - 8 ? pt.y - th - 16 : pt.y + 16, 8, Math.max(8, H - th - 8));
-    tip.style.left = Math.max(8, x) + 'px'; tip.style.top = y + 'px';
+function onHover(e) {
+    if (!CUR || !e) return;
+    const i = wardAtPoint(e.point);
+    setHover(i);
+    map.getCanvas().style.cursor = S.picking ? 'crosshair' : (i != null ? 'pointer' : '');
+    const pv = S.layer === 'pixel' && S.view === '2D' ? pixelAt(e.lngLat) : NaN;
+    const shown = isFinite(pv) ? pv : (i != null ? CUR.V[S.idx][i] : NaN);
+    const ro = $('#readout');
+    ro.hidden = false;
+    ro.textContent = `${fmtNum(e.lngLat.lat, 4)}° B  ${fmtNum(e.lngLat.lng, 4)}° Đ` + (isFinite(shown) ? `   ${fmtViU(S.idx, shown)}` : '');
+    legendMarker(shown);
+    showHov(e.point, i, pv);
 }
-// biểu đồ mini: diễn biến chỉ số của phường trong khoảng thời gian đang chọn
+
+// ---------- Nhãn nhỏ khi rê chuột ----------
+let hovKey = '';
+function showHov(pt, i, pv) {
+    const el = $('#hov');
+    if (i == null || S.picking || (S.pin && S.pin.i === i && !isFinite(pv))) { el.hidden = true; hovKey = ''; return; }
+    const v = isFinite(pv) ? pv : CUR.V[S.idx][i];
+    const key = `${i}|${S.idx}|${CUR.ver}|${isFinite(pv) ? pv.toFixed(2) : ''}|${S.pin?.i}`;
+    if (key !== hovKey) {
+        hovKey = key;
+        const col = colorAt(S.idx, v), r = CUR.rank[S.idx];
+        el.innerHTML = `<i class="sw" style="background:${col ? rgbStr(col) : '#64748b'}"></i>
+            <span><b>${esc(META[i].name)}</b><small>${isFinite(pv) ? 'ô ảnh tại chuột' : `hạng ${r.r[i] || '–'}/${r.n}`}, ${(classOf(S.idx, v) || 'chưa có số liệu').toLowerCase()}</small></span>
+            <span class="v">${fmtViU(S.idx, v)}</span>
+            <span class="hint">${S.pin?.i === i ? 'Bấm để đóng thẻ' : 'Bấm để mở thẻ'}</span>`;
+    }
+    el.hidden = false;
+    const W = $('#mapwrap').clientWidth, w = el.offsetWidth;
+    el.style.left = (pt.x + 14 + w > W - 8 ? pt.x - w - 28 : pt.x) + 'px';
+    el.style.top = pt.y + 'px';
+}
+
+// ---------- Thẻ thông tin ghim: bấm phường để mở, bấm lại đúng phường đó để đóng ----------
+function openPin(i, ll) {
+    const fresh = !S.pin || S.pin.i !== i;
+    S.pin = { i, ll: ll ? [ll.lng, ll.lat] : (META[i].lp || META[i].c) };
+    $('#hov').hidden = true; hovKey = '';
+    if (S.selected !== i) selectWard(i, false, { keepPin: true });
+    renderPin(fresh);
+}
+function closePin(deselect) {
+    if (!S.pin) return;
+    S.pin = null; hovKey = '';
+    const el = $('#pin');
+    el.classList.add('out');
+    setTimeout(() => { if (!S.pin) { el.hidden = true; el.classList.remove('out'); } }, 190);
+    if (deselect && S.selected != null) selectWard(null);
+}
+function wardAvg(k) {
+    const V = CUR.V[k];
+    let s = 0, n = 0;
+    for (let j = 0; j < N; j++) if (isFinite(V[j])) { s += V[j]; n++; }
+    return n ? s / n : NaN;
+}
+// chênh lệch so với trung bình các phường: tăng là xấu với nhiệt độ, khô hạn; là tốt với phủ xanh
+function deltaClass(k, d) { if (!isFinite(d) || Math.abs(d) < 1e-9) return ''; const worse = CFG[k].order === 'desc' ? d > 0 : d < 0; return worse ? 'up' : 'down'; }
+function wardTrend(k, i) {
+    const ms = availMonths(k).filter(m => m >= S.from && m <= S.to);
+    return trendPerYear(ms, ms.map(m => DATA.series[k][m].mean[i]));
+}
+function renderPin(anim) {
+    const el = $('#pin'), P = S.pin;
+    if (!P || !CUR) { el.hidden = true; return; }
+    const i = P.i, m = META[i], k = S.idx;
+    const vals = IDX.map(kk => {
+        const v = CUR.V[kk][i], r = CUR.rank[kk], col = colorAt(kk, v);
+        return `<button class="${kk === k ? 'cur' : ''}" data-k="${kk}" style="--c:${col ? rgbStr(col) : '#475569'}" title="Tô bản đồ theo ${CFG[kk].name.toLowerCase()}"><small>${CFG[kk].name}</small><b>${fmtVi(kk, v)}</b><em>hạng ${r.r[i] || '–'}/${r.n}</em></button>`;
+    }).join('');
+    const v = CUR.V[k][i], d = v - wardAvg(k), tr = wardTrend(k, i);
+    const unit = CFG[k].unit ? ' ' + CFG[k].unit : '';
+    const badge = CUR.c.type === 'month' && CUR.M[k].length ? ', ' + srcText(k, CUR.M[k][0]) : '';
+    const merge = m.sap_nhap ? (m.sap_nhap.length > 110 ? m.sap_nhap.slice(0, 107) + '…' : m.sap_nhap) : '';
+    const inCmp = S.compare.includes(i);
+    el.innerHTML = `<div class="ph"><div style="min-width:0"><h4>${esc(m.name)}</h4><p>Mã ${esc(m.ma_xa || '–')}, ${plainCtx().replace(/^./, c => c.toLowerCase())}${badge}</p></div>
+            <button class="x" title="Đóng (hoặc bấm lại vào phường)"><i class="fa-solid fa-xmark"></i></button></div>
+        <div class="vals">${vals}</div>
+        <div class="delta"><span>So với trung bình<b class="${deltaClass(k, d)}">${signed(k, d)}${unit}</b></span><span title="Hồi quy tuyến tính trên chuỗi đã bỏ dao động mùa">Xu hướng mỗi năm<b class="${deltaClass(k, tr)}">${signed(k, tr, k === 'LST' ? 2 : 3)}${unit}</b></span></div>
+        <canvas class="spark"></canvas>
+        <div class="info">
+            <span>Diện tích</span><span>${m.dtich_km2 != null ? m.dtich_km2.toLocaleString('vi-VN') + ' km²' : '–'}</span>
+            <span>Dân số</span><span>${fmtInt(m.dan_so)} người</span>
+            <span>Mật độ</span><span>${fmtInt(m.matdo_km2)} người/km²</span>
+        </div>
+        ${merge ? `<div class="merge">Sáp nhập từ: ${esc(merge)}</div>` : ''}
+        <div class="acts">
+            <button class="main" data-act="detail">Xem chi tiết</button>
+            <button data-act="cmp" class="${inCmp ? 'done' : ''}"><i class="fa-solid ${inCmp ? 'fa-check' : 'fa-plus'}"></i>${inCmp ? 'Đang so sánh' : 'So sánh'}</button>
+            <button data-act="fly" title="Phóng tới phường này"><i class="fa-solid fa-location-arrow"></i></button>
+        </div>`;
+    el.hidden = false;
+    if (anim) { el.classList.remove('out'); el.style.animation = 'none'; void el.offsetWidth; el.style.animation = ''; }
+    drawSpark($('canvas.spark', el), i);
+    placePin();
+}
+function pinAnchorPx() {
+    const P = S.pin;
+    if (!P) return null;
+    if (S.view === '3D') { const p = D3.projectTop(P.i); if (p) return p; }
+    const p = map.project(P.ll);
+    return { x: p.x, y: p.y };
+}
+function placePin() {
+    const el = $('#pin');
+    if (!S.pin || el.hidden) return;
+    const a = pinAnchorPx();
+    if (!a) return;
+    const wrap = $('#mapwrap'), W = wrap.clientWidth, H = wrap.clientHeight, w = el.offsetWidth, h = el.offsetHeight;
+    let x = a.x + 20, side = 'l';
+    if (x + w > W - 10) { x = a.x - w - 20; side = 'r'; }
+    x = clamp(x, 8, Math.max(8, W - w - 8));
+    const y = clamp(a.y - 46, 8, Math.max(8, H - h - 8));
+    el.style.left = x + 'px'; el.style.top = y + 'px';
+    const ay = clamp(a.y - y - 6, 16, h - 28);
+    el.style.setProperty('--ay', ay + 'px');
+    el.style.setProperty('--ax', side === 'l' ? '-6px' : (w - 6) + 'px');
+    el.style.setProperty('--ox', side === 'l' ? '0px' : w + 'px');
+    el.style.setProperty('--oy', ay + 'px');
+    const off = a.x < -30 || a.y < -30 || a.x > W + 30 || a.y > H + 30;
+    el.style.opacity = off ? 0 : '';
+    el.style.pointerEvents = off ? 'none' : '';
+}
+function showDetail() {
+    setTab('ward');
+    openPanel();
+}
+
+// biểu đồ mini trong thẻ: diễn biến chỉ số của phường trong khoảng thời gian đang chọn
 function drawSpark(cv, i) {
     const k = S.idx, ms = availMonths(k).filter(m => m >= S.from && m <= S.to);
-    const g = cv.getContext('2d'), W = cv.width, H = cv.height, P = 6;
-    g.clearRect(0, 0, W, H);
+    const dpr = window.devicePixelRatio || 1, Wc = cv.clientWidth || 276, Hc = cv.clientHeight || 46;
+    cv.width = Wc * dpr; cv.height = Hc * dpr;
+    const g = cv.getContext('2d');
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, Wc, Hc);
     const ys = ms.map(m => DATA.series[k][m].mean[i]);
     const ok = ys.filter(v => v != null);
-    if (ok.length < 2) { g.fillStyle = '#64748b'; g.font = '20px sans-serif'; g.fillText('Không đủ dữ liệu chuỗi thời gian', P, H / 2 + 6); return; }
-    const lo = Math.min(...ok), hi = Math.max(...ok), span = (hi - lo) || 1;
-    const X = j => P + (W - 2 * P) * j / Math.max(1, ms.length - 1);
-    const Y = v => H - P - (H - 2 * P) * (v - lo) / span;
-    const col = CFG[k].color;
-    g.lineWidth = 3; g.strokeStyle = col; g.beginPath();
+    if (ok.length < 2) { g.fillStyle = '#8f9c98'; g.font = "12px 'Source Sans 3', sans-serif"; g.fillText('Chưa đủ số liệu theo thời gian', 2, Hc / 2 + 4); return; }
+    const lo = Math.min(...ok), hi = Math.max(...ok), span = (hi - lo) || 1, P = 4, L = 34;
+    const X = j => L + (Wc - L - P) * j / Math.max(1, ms.length - 1);
+    const Y = v => Hc - P - (Hc - 2 * P) * (v - lo) / span;
+    // vùng tô dưới đường
+    const grd = g.createLinearGradient(0, 0, 0, Hc);
+    grd.addColorStop(0, CFG[k].color + '66'); grd.addColorStop(1, CFG[k].color + '00');
+    g.beginPath();
+    let first = -1, last = -1;
+    ys.forEach((v, j) => { if (v == null) return; if (first < 0) { g.moveTo(X(j), Y(v)); first = j; } else g.lineTo(X(j), Y(v)); last = j; });
+    g.lineTo(X(last), Hc); g.lineTo(X(first), Hc); g.closePath(); g.fillStyle = grd; g.fill();
+    g.lineWidth = 1.6; g.strokeStyle = CFG[k].color; g.lineJoin = 'round'; g.beginPath();
     let pen = false;
     ys.forEach((v, j) => { if (v == null) { pen = false; return; } pen ? g.lineTo(X(j), Y(v)) : g.moveTo(X(j), Y(v)); pen = true; });
     g.stroke();
     const mean = ok.reduce((a, b) => a + b, 0) / ok.length;
-    g.setLineDash([6, 6]); g.lineWidth = 2; g.strokeStyle = 'rgba(255,255,255,.45)';
-    g.beginPath(); g.moveTo(P, Y(mean)); g.lineTo(W - P, Y(mean)); g.stroke(); g.setLineDash([]);
+    g.setLineDash([3, 3]); g.lineWidth = 1; g.strokeStyle = THEME.dark ? 'rgba(229,235,233,.35)' : 'rgba(29,39,37,.35)';
+    g.beginPath(); g.moveTo(L, Y(mean)); g.lineTo(Wc - P, Y(mean)); g.stroke(); g.setLineDash([]);
     if (CUR.c.type === 'month') {
         const j = ms.indexOf(CUR.M[k][0]);
-        if (j >= 0 && ys[j] != null) { g.fillStyle = '#fff'; g.beginPath(); g.arc(X(j), Y(ys[j]), 6, 0, 7); g.fill(); }
+        if (j >= 0 && ys[j] != null) { g.fillStyle = THEME.dark ? '#fff' : '#1d2725'; g.beginPath(); g.arc(X(j), Y(ys[j]), 3.2, 0, 7); g.fill(); }
     }
-    g.fillStyle = '#94a3b8'; g.font = '600 18px sans-serif';
-    g.fillText(`${fmt(k, hi)}`, P, 18); g.fillText(`${fmt(k, lo)}`, P, H - 2);
+    g.fillStyle = '#8f9c98'; g.font = "600 11px 'Source Sans 3', sans-serif"; g.textAlign = 'left';
+    g.fillText(fmtVi(k, hi), 0, 10); g.fillText(fmtVi(k, lo), 0, Hc - 1);
 }
 
 function legendMarker(v) {
@@ -554,9 +723,10 @@ function legendMarker(v) {
 }
 
 // ---------- Camera ----------
+const HOME_PAD = { top: 60, bottom: 40, left: 40, right: 64 };
 function flyHome(dur = 1600) {
     const d3 = S.view === '3D';
-    map.fitBounds(HOME_BOUNDS, { padding: { top: 80, bottom: 50, left: 40, right: 80 }, duration: dur, pitch: d3 ? D3.PITCH : 0, bearing: d3 ? D3.BEARING : 0 });
+    map.fitBounds(HOME_BOUNDS, { padding: HOME_PAD, duration: dur, pitch: d3 ? D3.PITCH : 0, bearing: d3 ? D3.BEARING : 0 });
 }
 function flyToWard2D(i) {
     const b = META[i].bbox;

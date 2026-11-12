@@ -11,6 +11,7 @@ Cách chạy (trong thư mục dự án):
     python -m backend.pipeline fill                           # 2. lấp tháng thiếu + kiểm định chéo
     python -m backend.pipeline db                             # 3. nạp PostgreSQL/PostGIS
     python -m backend.pipeline web                            # 4. xuất dữ liệu tĩnh cho web
+    python -m backend.pipeline clip                           # cắt lại ảnh web theo ranh giới TP.HCM + xuất web
 Thêm --force để làm lại từ đầu.
 """
 import argparse
@@ -32,6 +33,12 @@ if hasattr(sys.stdout, 'reconfigure'):
     sys.stdout.reconfigure(encoding='utf-8', errors='replace')
 
 GAPFILL_VERSION = 'v3'
+PARTIAL_LIMIT = 0.90     # tháng ảnh thật phủ < 90 % TP.HCM (mây che một phần) -> lấp chỗ mây bằng nội suy, giữ pixel thật
+RAW_PREFIX = 'cog_raw'   # bản gốc (chưa lấp) của tháng ảnh thật bị mây che một phần
+
+
+def raw_key(idx, ym):
+    return config.cog_key(idx, ym).replace('cog/', RAW_PREFIX + '/', 1)
 CV_FOLDS = 4                                   # kiểm định chéo K-fold trên toàn bộ tháng ảnh thật
 TAU_GRID = [0.25, 0.5, 1, 2, 3, 6, 12, None]   # các hằng số suy giảm (tháng) thử khi kiểm định chéo; None = không suy giảm
 MIN_VALID_RAW = 0.01     # ảnh gốc có < 1% pixel hợp lệ trên toàn khung -> coi như không có ảnh
@@ -85,12 +92,18 @@ def step_cog(input_dir=config.RAW_TIFF_DIR, force=False, log=_log):
                         log(f'  BỎ QUA {os.path.basename(path)}: chỉ {valid:.2%} pixel hợp lệ (mây che) -> tháng này sẽ được nội suy')
                         n_skip += 1
                         continue
+                    raw_tags = src.tags()
+                    sensors = raw_tags.get('SOURCE_SENSORS', 'Landsat 8/9')     # ảnh tải bổ sung ghi rõ vệ tinh dùng
                     tags = {
                         'INDEX': idx, 'ACQ_MONTH': ym, 'SOURCE': 'observed',
                         'SOURCE_FILE': os.path.basename(path), 'SOURCE_SIGNATURE': sig,
                         'UNIT': config.UNITS[idx] or '-', 'DESCRIPTION': config.DESCRIPTIONS[idx],
-                        'PRODUCER': 'GEO BIG DATA pipeline - Landsat 8/9 (Google Earth Engine)',
+                        'PRODUCER': f'GEO BIG DATA pipeline - {sensors} (Google Earth Engine)',
+                        'SOURCE_SENSORS': sensors,
                     }
+                    for k in ('N_LANDSAT_SCENES', 'N_SENTINEL2_SCENES', 'CLEAR_COVER_HCMC', 'GEE_PROJECT'):
+                        if k in raw_tags:
+                            tags[k] = raw_tags[k]
                     raster.write_cog(arr, src.crs, src.transform, dst, tags, idx)
                 n_new += 1
                 log(f'  COG {key}  ({dst.stat().st_size / 1e6:.1f} MB)')
@@ -108,13 +121,18 @@ def step_fill(start=config.START_MONTH, end=config.END_MONTH, force=False, valid
     report = json.loads(store.path(report_key).read_text(encoding='utf-8')) if store.exists(report_key) else {}
     with rasterio.Env(GDAL_CACHEMAX=1024):
         for idx in config.INDICES:
-            obs, filled = {}, {}
+            obs, filled, partial = {}, {}, {}
             for ym in months:
                 key = config.cog_key(idx, ym)
                 if store.exists(key):
                     src_tag, tags = source_of(store.path(key))
                     if src_tag == 'observed':
-                        obs[ym] = key
+                        # tháng đã lấp chỗ mây: dùng BẢN GỐC làm quan sát (không lấy pixel nội suy làm ảnh thật)
+                        rk = tags.get('RAW_KEY')
+                        obs[ym] = store.path(rk) if rk and store.exists(rk) else store.path(key)
+                        cover = tags.get('CLEAR_COVER_HCMC')
+                        if cover is not None and float(cover) < PARTIAL_LIMIT:
+                            partial[ym] = tags.get('FILL_SIGNATURE')
                     else:
                         filled[ym] = tags.get('FILL_SIGNATURE')
             if len(obs) < 3:
@@ -122,23 +140,27 @@ def step_fill(start=config.START_MONTH, end=config.END_MONTH, force=False, valid
                 continue
             missing = [ym for ym in months if ym not in obs]
             sig = hashlib.sha1(f'{",".join(sorted(obs))}|{start}|{end}|{GAPFILL_VERSION}'.encode()).hexdigest()[:16]
-            if not missing:
+            if not missing and not partial:
                 log(f'{idx}: đủ {len(months)}/{len(months)} tháng ảnh thật – không cần nội suy')
                 continue
-            if not force and all(filled.get(ym) == sig for ym in missing) and idx in report:
-                log(f'{idx}: {len(missing)} tháng nội suy đã cập nhật – bỏ qua')
+            if (not force and all(filled.get(ym) == sig for ym in missing) and all(v == sig for v in partial.values())
+                    and idx in report):
+                log(f'{idx}: {len(missing)} tháng nội suy + {len(partial)} tháng lấp chỗ mây đã cập nhật – bỏ qua')
                 continue
-            log(f'{idx}: {len(obs)} tháng ảnh thật, cần nội suy {len(missing)} tháng …')
-            report[idx] = _fill_index(store, idx, sorted(obs), missing, sig, validate, log)
+            log(f'{idx}: {len(obs)} tháng ảnh thật ({len(partial)} tháng mây che một phần), cần nội suy {len(missing)} tháng …')
+            report[idx] = _fill_index(store, idx, obs, missing, sig, validate, log, partial=sorted(partial))
             store.put_bytes(report_key, json.dumps(report, ensure_ascii=False, indent=1).encode('utf-8'))
     return report
 
 
-def _fill_index(store, idx, obs_months, missing, sig, validate, log):
+def _fill_index(store, idx, obs_paths, missing, sig, validate, log, partial=()):
     t0 = time.time()
-    paths = [store.path(config.cog_key(idx, ym)) for ym in obs_months]
+    obs_months = sorted(obs_paths)
+    paths = [obs_paths[ym] for ym in obs_months]
     obs_t = [raster.month_number(ym) for ym in obs_months]
     targets = [raster.month_number(ym) for ym in missing]
+    part_t = [raster.month_number(ym) for ym in partial]
+    pos_of = {t: k for k, t in enumerate(obs_t)}
     tmpdir = store.tmp_dir() / f'fill_{idx}'
     if tmpdir.exists():
         shutil.rmtree(tmpdir)
@@ -195,11 +217,21 @@ def _fill_index(store, idx, obs_months, missing, sig, validate, log):
 
         # ---- LƯỢT 2: nội suy toàn bộ ảnh bằng phương pháp đã chọn ----
         writers = {t: rasterio.open(tmpdir / f'{raster.ym_of(t)}.tif', 'w', driver='GTiff', width=W, height=H, count=1,
-                                    dtype='float32', crs=ref.crs, transform=ref.transform) for t in targets}
+                                    dtype='float32', crs=ref.crs, transform=ref.transform) for t in targets + part_t}
+        n_real = {t: 0 for t in part_t}
+        n_all = {t: 0 for t in part_t}
         try:
             for bi, win in enumerate(wins):
                 stack = np.stack([raster.read_float(s, window=win) for s in srcs])
-                for t, est in raster.gapfill_block(stack, obs_t, targets, idx, mode=mode, tau=tau):
+                # tháng mây che một phần cũng là "đích": gapfill_block ước lượng mỗi tháng chỉ từ các tháng KHÁC
+                # (lượt xuôi lấy giá trị trước khi gặp tháng đó, lượt ngược sau khi qua) -> giữ pixel thật, lấp pixel mây
+                for t, est in raster.gapfill_block(stack, obs_t, targets + part_t, idx, mode=mode, tau=tau):
+                    if t in n_real:
+                        real = stack[pos_of[t]]
+                        ok = np.isfinite(real)
+                        est = np.where(ok, real, est).astype('float32')
+                        n_real[t] += int(ok.sum())
+                        n_all[t] += int(np.isfinite(est).sum())
                     writers[t].write(est, 1, window=win)
                 if bi % 6 == 0 or bi == len(wins) - 1:
                     log(f'  {idx}: khối {bi + 1}/{len(wins)}')
@@ -209,6 +241,26 @@ def _fill_index(store, idx, obs_months, missing, sig, validate, log):
     finally:
         for s in srcs:
             s.close()
+
+    # tháng ảnh thật bị mây che một phần: cất bản gốc sang cog_raw/, ảnh chính = pixel thật + pixel mây đã lấp
+    for t in part_t:
+        ym = raster.ym_of(t)
+        key, rk = config.cog_key(idx, ym), raw_key(idx, ym)
+        main = store.path(key)
+        _, mtags = source_of(main)
+        if not mtags.get('RAW_KEY'):
+            store.path(rk).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(main, store.path(rk))
+        with rasterio.open(tmpdir / f'{ym}.tif') as s:
+            arr = raster.read_float(s)
+            crs, tr = s.crs, s.transform
+        frac = n_real[t] / max(n_all[t], 1)
+        tags = {k: v for k, v in mtags.items() if k != 'AREA_OR_POINT'}
+        tags.update({'SOURCE': 'observed', 'RAW_KEY': rk, 'FILL_SIGNATURE': sig, 'OBSERVED_FRACTION': round(frac, 4),
+                     'CLOUD_FILL_METHOD': res['method']})
+        raster.write_cog(arr, crs, tr, main, tags, idx)
+        os.remove(tmpdir / f'{ym}.tif')
+        log(f'  {idx} {ym}: ảnh thật {frac:.0%} diện tích, phần mây che lấp bằng nội suy')
 
     # chuyển ảnh nội suy sang COG + gắn nhãn nguồn
     obs_sorted = sorted(obs_t)
@@ -238,7 +290,7 @@ def _fill_index(store, idx, obs_months, missing, sig, validate, log):
 # =====================================================================
 def main(argv=None):
     ap = argparse.ArgumentParser(description='Pipeline dữ liệu GEO BIG DATA (COG -> PostGIS -> WebGIS)')
-    ap.add_argument('step', choices=['cog', 'fill', 'db', 'web', 'all'])
+    ap.add_argument('step', choices=['cog', 'fill', 'db', 'web', 'all', 'clip'])
     ap.add_argument('--input', default=config.RAW_TIFF_DIR, help='Thư mục ảnh GeoTIFF gốc (quét đệ quy)')
     ap.add_argument('--end', default=config.END_MONTH, help='Tháng cuối của chuỗi (YYYY-MM)')
     ap.add_argument('--force', action='store_true', help='Làm lại kể cả khi dữ liệu không đổi')
@@ -252,7 +304,10 @@ def main(argv=None):
     if a.step in ('db', 'all'):
         from . import loader
         loader.step_db(end=a.end, force=a.force, log=_log)
-    if a.step in ('web', 'all'):
+    if a.step == 'clip':
+        from . import loader
+        loader.clip_web_pngs(log=_log)
+    if a.step in ('web', 'all', 'clip'):
         from . import loader
         loader.step_web(log=_log)
     _log(f'HOÀN TẤT ({time.time() - t0:.0f} s)')

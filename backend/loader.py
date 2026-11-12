@@ -130,6 +130,7 @@ def step_db(start=config.START_MONTH, end=config.END_MONTH, force=False, log=pri
     n = len(features)
     ward_pixels = np.bincount(labels.ravel(), minlength=n + 1)[1:]
     grid = raster.WebGrid(crs, bounds, shape[1], shape[0])
+    web_mask = grid.clip_mask()          # ảnh PNG cho web chỉ giữ phần trong TP.HCM
     with conn.cursor() as cur:
         psycopg2.extras.execute_batch(cur, 'UPDATE ward_boundary SET label_pixels = %s WHERE ward_id = %s',
                                       [(int(p), i) for i, p in enumerate(ward_pixels)])
@@ -157,7 +158,7 @@ def step_db(start=config.START_MONTH, end=config.END_MONTH, force=False, log=pri
         with rasterio.open(p) as s:
             arr = raster.read_float(s)
         cnt, mean, std, cov, city = raster.zonal_stats(arr, labels, n, ward_pixels)
-        store.put_bytes(png_key, raster.web_png_bytes(p, grid, idx))
+        store.put_bytes(png_key, raster.web_png_bytes(p, grid, idx, web_mask))
         tags = info['tags']
         source = tags.get('SOURCE', 'observed')
         b = info['bbox']
@@ -204,12 +205,53 @@ def step_db(start=config.START_MONTH, end=config.END_MONTH, force=False, log=pri
             cur.execute('DELETE FROM time_series_stats WHERE index_code = %s AND acq_month = %s', (idx, repo.month_start(ym)))
             cur.execute('DELETE FROM raster_metadata WHERE index_code = %s AND acq_month = %s', (idx, repo.month_start(ym)))
     conn.commit()
+    # tỉ lệ diện tích có ảnh thật của các tháng mây che một phần (phần còn lại lấp bằng nội suy) -> hiện trên web
+    frac = {}
+    for idx, ym, key in items:
+        try:
+            with rasterio.open(store.path(key)) as s:
+                t = s.tags()
+            # ưu tiên độ phủ không mây trong ranh giới TP.HCM (GEE tính); OBSERVED_FRACTION tính trên cả khung ảnh
+            v = (t.get('CLEAR_COVER_HCMC') or t.get('OBSERVED_FRACTION')) if t.get('RAW_KEY') else None
+            if v is not None:
+                frac.setdefault(idx, {})[ym] = round(float(v), 3)
+        except Exception:
+            pass
+    db.set_setting(conn, 'observed_fraction', frac)
+    conn.commit()
     load_validation(conn, store, log)
     conn.autocommit = True
     with conn.cursor() as cur:
         cur.execute('ANALYZE ward_boundary; ANALYZE raster_metadata; ANALYZE time_series_stats;')
     conn.close()
     log(f'Xong bước CSDL: nạp {done} ảnh, bỏ qua {skipped} ảnh không đổi, xoá {len(stale)} ảnh cũ ({time.time() - t0:.0f} s)')
+
+
+def clip_web_pngs(log=print):
+    """Cắt lại theo ranh giới TP.HCM mọi ảnh PNG web đã có trong Object Storage
+    (không cần đọc lại ảnh COG, chỉ vài giây). Ảnh đã cắt sẵn được giữ nguyên."""
+    t0 = time.time()
+    store = ObjectStore()
+    cogs = [k for k in store.list('cog/') if k.endswith('.tif')]
+    if not cogs:
+        raise SystemExit('Object Storage chưa có ảnh COG – hãy chạy: python -m backend.pipeline cog')
+    with rasterio.open(store.path(cogs[0])) as s:
+        grid = raster.WebGrid(s.crs, s.bounds, s.width, s.height)
+    mask = grid.clip_mask()
+    changed = same = 0
+    for key in sorted(k for k in store.list('web/') if k.endswith('.png')):
+        out = raster.clip_png_bytes(store.path(key).read_bytes(), mask)
+        if out is None:
+            same += 1
+            continue
+        store.put_bytes(key, out)
+        changed += 1
+    conn = db.connect()
+    db.set_setting(conn, 'web_png_rev', time.strftime('%Y%m%d%H%M%S'))   # đổi khoá đệm ảnh trên trình duyệt
+    conn.commit()
+    conn.close()
+    log(f'Đã cắt theo ranh giới TP.HCM {changed} ảnh PNG, {same} ảnh vốn đã cắt sẵn ({time.time() - t0:.0f} s)')
+    return changed
 
 
 def step_web(log=print):

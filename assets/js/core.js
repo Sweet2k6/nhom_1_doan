@@ -36,7 +36,8 @@ function toast(msg, type = 'info', ms = 3200) {
     const icon = { ok: 'fa-circle-check', err: 'fa-triangle-exclamation', info: 'fa-circle-info' }[type];
     const el = document.createElement('div');
     el.className = `toast ${type}`;
-    el.innerHTML = `<i class="fa-solid ${icon}"></i><span>${msg}</span>`;
+    // vạch mảnh ở đáy co dần: còn bao lâu thông báo tự đóng
+    el.innerHTML = `<i class="fa-solid ${icon}"></i><span>${msg}</span><i class="tp" style="animation-duration:${ms}ms"></i>`;
     $('#toasts').appendChild(el);
     setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 400); }, ms);
 }
@@ -52,16 +53,63 @@ function download(filename, content, mime) {
 function animateNumber(el, to, dec = 2, dur = 600) {
     const from = parseFloat(el.dataset.v);
     el.dataset.v = to;
+    const tok = el._numTok = (el._numTok || 0) + 1;      // lần gọi mới huỷ hiệu ứng cũ -> không nhấp nháy
+    const f = x => x.toLocaleString('vi-VN', { minimumFractionDigits: dec, maximumFractionDigits: dec });
     if (!isFinite(to)) { el.textContent = '–'; return; }
-    if (!isFinite(from)) { el.textContent = to.toFixed(dec); return; }
+    if (!isFinite(from) || from === to) { el.textContent = f(to); return; }
     const t0 = performance.now();
     const tick = now => {
+        if (tok !== el._numTok) return;
         const p = clamp((now - t0) / dur, 0, 1);
-        el.textContent = (from + (to - from) * easeInOut(p)).toFixed(dec);
+        el.textContent = f(from + (to - from) * easeInOut(p));
         if (p < 1) requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
 }
+// số chạy từ giá trị đang hiện tới giá trị mới (phần tử có data-roll = khoá, data-to = giá trị, data-dec = số lẻ)
+const ROLL = new Map();
+function rollIn(root) {
+    if (!root) return;
+    root.querySelectorAll('[data-roll]').forEach(el => {
+        const key = el.dataset.roll, to = parseFloat(el.dataset.to), dec = +el.dataset.dec || 0;
+        if (!isFinite(to)) { el.textContent = '–'; ROLL.delete(key); return; }
+        el.dataset.v = ROLL.has(key) ? ROLL.get(key) : to;
+        ROLL.set(key, to);
+        animateNumber(el, to, dec, 650);
+    });
+}
+
+// ---------- Nút chọn dạng đoạn: "con trượt" chạy tới lựa chọn đang bật ----------
+function segThumb(seg) {
+    let th = seg.querySelector(':scope > .seg-thumb');
+    if (!th) { th = document.createElement('i'); th.className = 'seg-thumb'; th.setAttribute('aria-hidden', 'true'); seg.prepend(th); seg.classList.add('has-thumb'); }
+    const on = seg.querySelector(':scope > button.on');
+    if (!on || !on.offsetWidth) { th.style.opacity = 0; return; }
+    th.style.opacity = 1;
+    th.style.left = on.offsetLeft + 'px';
+    th.style.width = on.offsetWidth + 'px';
+}
+// prev: vị trí con trượt trước khi vẽ lại (để trượt từ chỗ cũ sang chỗ mới thay vì nhảy)
+function initSegs(root = document, prev) {
+    root.querySelectorAll('.seg').forEach((seg, j) => {
+        const fresh = !seg.querySelector(':scope > .seg-thumb');
+        segThumb(seg);
+        const th = seg.querySelector(':scope > .seg-thumb');
+        if (fresh && prev?.[j]?.l && th.style.left && th.style.left !== prev[j].l) {
+            const to = { l: th.style.left, w: th.style.width };
+            th.style.transition = 'none'; th.style.left = prev[j].l; th.style.width = prev[j].w;
+            void th.offsetWidth;
+            th.style.transition = ''; th.style.left = to.l; th.style.width = to.w;
+        }
+        if (!seg._ro) { seg._ro = new ResizeObserver(() => segThumb(seg)); seg._ro.observe(seg); }
+    });
+}
+const segPositions = root => [...root.querySelectorAll('.seg')].map(s => { const th = s.querySelector(':scope > .seg-thumb'); return th ? { l: th.style.left, w: th.style.width } : null; });
+new MutationObserver(ms => {
+    const set = new Set();
+    for (const m of ms) { const p = m.target.parentElement; if (m.target.tagName === 'BUTTON' && p?.classList.contains('seg')) set.add(p); }
+    set.forEach(segThumb);
+}).observe(document.documentElement, { subtree: true, attributes: true, attributeFilter: ['class'] });
 
 // SHA-256 thuần JS (băm mật khẩu ở chế độ offline – chạy được cả khi không có HTTPS)
 function sha256(str) {
@@ -109,22 +157,22 @@ function sha256(str) {
 const IDX = ['LST', 'NDVI', 'TVDI'];
 const DEFAULT_CFG = {
     LST: {
-        title: 'NHIỆT ĐỘ BỀ MẶT (LST)', short: 'Nhiệt độ bề mặt', desc: 'Nhiệt độ bề mặt đất', unit: '°C', min: 25, max: 45, dec: 2, order: 'desc',
-        lowTxt: 'Mát', highTxt: 'Nóng', icon: 'fa-temperature-high', color: '#dc2626',
+        title: 'NHIỆT ĐỘ BỀ MẶT (LST)', name: 'Nhiệt độ', short: 'Nhiệt độ bề mặt', desc: 'Nhiệt độ bề mặt đất', unit: '°C', min: 25, max: 45, dec: 2, order: 'desc',
+        lowTxt: 'Mát', highTxt: 'Nóng', icon: 'fa-sun', color: '#d9480f', worst: 'nóng nhất',
         thr: { op: '>', val: 40, min: 20, max: 55, step: 0.5 },
         palette: ['#0000FF', '#0066FF', '#00FFFF', '#00FF00', '#FFFF00', '#FFCC00', '#FF6600', '#FF0000'],
         classes: [[30, 'Mát'], [35, 'Ấm'], [40, 'Nóng'], [45, 'Rất nóng'], [Infinity, 'Cực nóng']]
     },
     NDVI: {
-        title: 'CHỈ SỐ THỰC VẬT (NDVI)', short: 'Chỉ số thực vật', desc: 'Chỉ số khác biệt thực vật', unit: '', min: -0.2, max: 1, dec: 3, order: 'asc',
-        lowTxt: 'Bê tông / đất trống', highTxt: 'Cây xanh dày', icon: 'fa-leaf', color: '#16a34a',
+        title: 'CHỈ SỐ THỰC VẬT (NDVI)', name: 'Phủ xanh', short: 'Độ phủ xanh', desc: 'Chỉ số khác biệt thực vật', unit: '', min: -0.2, max: 1, dec: 3, order: 'asc',
+        lowTxt: 'Bê tông, đất trống', highTxt: 'Cây xanh dày', icon: 'fa-seedling', color: '#2f9e44', worst: 'ít cây xanh nhất',
         thr: { op: '<', val: 0.2, min: -0.5, max: 1, step: 0.01 },
         palette: ['#FF0000', '#EF7D00', '#EFEF00', '#ADEF2E', '#00EF00', '#00EFEF', '#007EFF'],
         classes: [[0, 'Mặt nước'], [0.2, 'Đô thị / đất trống'], [0.4, 'Thực vật thưa'], [0.6, 'Thực vật trung bình'], [Infinity, 'Thực vật dày']]
     },
     TVDI: {
-        title: 'CHỈ SỐ KHÔ HẠN (TVDI)', short: 'Chỉ số khô hạn', desc: 'Chỉ số khô hạn nhiệt độ – thực vật', unit: '', min: 0, max: 1, dec: 3, order: 'desc',
-        lowTxt: 'Ẩm', highTxt: 'Khô hạn', icon: 'fa-droplet', color: '#d97706',
+        title: 'CHỈ SỐ KHÔ HẠN (TVDI)', name: 'Khô hạn', short: 'Mức khô hạn', desc: 'Chỉ số khô hạn nhiệt độ – thực vật', unit: '', min: 0, max: 1, dec: 3, order: 'desc',
+        lowTxt: 'Ẩm', highTxt: 'Khô hạn', icon: 'fa-sun-plant-wilt', color: '#b07d12', worst: 'khô hạn nhất',
         thr: { op: '>', val: 0.4, min: -0.2, max: 1, step: 0.01 },
         palette: ['#0000FF', '#0066FF', '#00FFFF', '#00FF00', '#FFFF00', '#FFCC00', '#FF6600', '#FF0000'],
         classes: [[0.2, 'Rất ẩm'], [0.4, 'Ẩm'], [0.6, 'Bình thường'], [0.8, 'Khô hạn'], [Infinity, 'Hạn nặng']]
@@ -162,19 +210,54 @@ const fmtU = (idx, v) => fmt(idx, v) + ((CFG[idx].unit && isFinite(v)) ? ' ' + C
 const fmtShort = (idx, v) => fmt(idx, v).replace(/^(-?)0\./, '$1.');
 const classOf = (idx, v) => { if (!isFinite(v)) return ''; for (const [lim, name] of CFG[idx].classes) if (v < lim) return name; return ''; };
 const sortDirTxt = idx => CFG[idx].order === 'desc' ? '↓' : '↑';
-const pillBg = (idx, v, a = .30) => { const c = colorAt(idx, v); return c ? `rgba(${c[0]},${c[1]},${c[2]},${a})` : '#f1f5f9'; };
+const pillBg = (idx, v, a = .30) => { const c = colorAt(idx, v); return c ? `rgba(${c[0]},${c[1]},${c[2]},${a})` : 'transparent'; };
+// số có dấu phẩy thập phân kiểu Việt Nam
+const fmtVi = (idx, v) => (v == null || !isFinite(v)) ? '–' : v.toLocaleString('vi-VN', { minimumFractionDigits: CFG[idx].dec, maximumFractionDigits: CFG[idx].dec });
+const fmtViU = (idx, v) => fmtVi(idx, v) + ((CFG[idx].unit && isFinite(v)) ? ' ' + CFG[idx].unit : '');
+const signed = (idx, v, dec) => (v == null || !isFinite(v)) ? '–' : (v > 0 ? '+' : v < 0 ? '−' : '±') + Math.abs(v).toLocaleString('vi-VN', { minimumFractionDigits: dec ?? CFG[idx].dec, maximumFractionDigits: dec ?? CFG[idx].dec });
+
+// Xu hướng theo năm: hồi quy tuyến tính trên chuỗi đã khử mùa (trừ trung bình từng tháng trong năm)
+function trendPerYear(months, vals) {
+    const byM = {};
+    months.forEach((m, j) => { const v = vals[j]; if (v == null || !isFinite(v)) return; const k = m.slice(5); (byM[k] = byM[k] || []).push(v); });
+    const clim = {};
+    for (const k in byM) clim[k] = byM[k].reduce((a, b) => a + b, 0) / byM[k].length;
+    const xs = [], ys = [];
+    months.forEach((m, j) => { const v = vals[j]; if (v == null || !isFinite(v)) return; const [y, mo] = m.split('-').map(Number); xs.push(y + (mo - 0.5) / 12); ys.push(v - clim[m.slice(5)]); });
+    if (xs.length < 12) return NaN;
+    const mx = xs.reduce((a, b) => a + b, 0) / xs.length, my = ys.reduce((a, b) => a + b, 0) / ys.length;
+    let sxy = 0, sxx = 0;
+    for (let j = 0; j < xs.length; j++) { sxy += (xs[j] - mx) * (ys[j] - my); sxx += (xs[j] - mx) ** 2; }
+    return sxx ? sxy / sxx : NaN;
+}
+
+// ---------- Giao diện sáng / tối ----------
+const THEME = {
+    get() { return document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light'; },
+    get dark() { return this.get() === 'dark'; },
+    css(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); },
+    set(t) {
+        document.documentElement.dataset.theme = t;
+        store.set('gbd_theme', t);
+        document.dispatchEvent(new CustomEvent('themechange', { detail: t }));
+    }
+};
 
 // =====================================================================
 // TRẠNG THÁI ỨNG DỤNG
 // =====================================================================
 const S = {
-    idx: 'LST', view: '2D', layer: 'ward', basemap: 'light', grid: false,
+    idx: 'LST', view: '2D', layer: 'ward', basemap: 'light', grid: false, labels: true,
     from: null, to: null, mode: 'period', frames: [], frameI: 0, obsOnly: false,
     playing: false, speed: 1400, loop: true,
     filters: {}, onlyMatch: false, search: '',
     sortBy: 'LST', sortDir: 'desc', selected: null, hover: null, tab: 'ward',
-    picking: false, point: null, touring: false
+    picking: false, point: null, touring: false,
+    pin: null,                       // thẻ thông tin đang ghim trên bản đồ { i, ll }
+    compare: [],                     // các phường đang so sánh (tối đa 4)
+    d3: { mode: 'ward', h: 'same', exag: 1, labels: true, orbit: false }
 };
+const CMP_COLORS = ['#1c7ed6', '#d9480f', '#2f9e44', '#7048e8'];
 for (const k of IDX) S.filters[k] = { on: false, op: DEFAULT_CFG[k].thr.op, val: DEFAULT_CFG[k].thr.val };
 
 let DATA = null, WARDS = null, PROVINCE = null, N = 0, META = [], ALL_MONTHS = [];
@@ -191,3 +274,6 @@ function requireAdmin(what) {
 // nguồn của một tháng: 'observed' (ảnh vệ tinh thật) | 'gap_filled' (nội suy)
 const srcOf = (idx, ym) => DATA?.indices?.[idx]?.sources?.[ym] || 'observed';
 const isFilled = (idx, ym) => srcOf(idx, ym) === 'gap_filled';
+// tháng ảnh thật nhưng mây che một phần: tỉ lệ diện tích có ảnh thật (phần còn lại lấp bằng nội suy); null = phủ gần đủ
+const obsFrac = (idx, ym) => { const f = DATA?.observed_fraction?.[idx]?.[ym]; return f != null && f < 0.95 ? f : null; };
+const srcText = (idx, ym) => isFilled(idx, ym) ? 'nội suy' : (obsFrac(idx, ym) != null ? `ảnh thật ${Math.round(obsFrac(idx, ym) * 100)} %` : 'ảnh thật');

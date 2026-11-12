@@ -1,226 +1,248 @@
 <!DOCTYPE html>
-<html lang="vi">
+<html lang="vi" data-theme="light">
 
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>GEO BIG DATA – WebGIS LST · NDVI · TVDI TP.HCM</title>
+    <title>GEO BIG DATA – Nhiệt độ, phủ xanh, khô hạn TP.HCM</title>
     <link rel="icon" type="image/png" href="assets/favicon.png">
+    <script>
+        // áp giao diện sáng/tối trước khi vẽ trang để không bị nháy màn hình
+        try { const t = JSON.parse(localStorage.getItem('gbd_theme') || 'null'); if (t === 'dark' || t === 'light') document.documentElement.dataset.theme = t; } catch (e) { }
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Source+Serif+4:opsz,wght@8..60,500;8..60,600;8..60,700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
-    <link rel="stylesheet" href="assets/webgis.css">
+    <link rel="stylesheet" href="assets/webgis.css?v=20261112b">
     <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
     <script src="https://unpkg.com/deck.gl@9.1.15/dist.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 </head>
 
-<body>
+<body data-idx="LST">
 
-    <!-- ===================== KHỞI ĐỘNG + ĐĂNG NHẬP / ĐĂNG KÝ ===================== -->
+    <!-- ===================== ĐĂNG NHẬP ===================== -->
     <div id="splash">
-        <div class="sp-inner">
-            <div class="sp-logo">
-                <div class="ring"></div>
-                <div class="ring b"></div>
-                <img src="assets/logo.png" alt="Logo Trường ĐH Tài nguyên và Môi trường TP.HCM">
-            </div>
-            <div class="sp-title">
-                <h1 id="spTitle">GEO BIG DATA</h1>
-                <p>Giám sát nhiệt độ bề mặt · thực vật · khô hạn TP. Hồ Chí Minh</p>
-            </div>
-            <div class="prog" id="progBar"><i id="progFill"></i></div>
-            <div class="prog-t" id="progText">Đang khởi động…</div>
+        <canvas id="spArt" aria-hidden="true"></canvas>
+        <div class="sp-wrap">
+            <section class="sp-panel" id="spPanel">
+                <div class="sp-brand rv">
+                    <img src="assets/logo.png" alt="Logo Trường Đại học Tài nguyên và Môi trường TP.HCM">
+                    <span>Trường Đại học Tài nguyên và Môi trường TP.HCM<small>Nhóm 1, lớp K13 ĐH CNTT6</small></span>
+                </div>
+                <h1 class="sp-title rv">GEO BIG DATA</h1>
+                <p class="sp-lead rv">Theo dõi nhiệt độ bề mặt, độ phủ xanh và mức khô hạn của 168 phường, xã TP.&nbsp;Hồ Chí Minh từ ảnh vệ tinh Landsat, tháng 01/2017 đến 10/2026.</p>
 
-            <div class="login" id="authCard" hidden>
-                <div class="auth-tabs" id="authTabs">
-                    <button type="button" data-tab="login" class="on">Đăng nhập</button>
-                    <button type="button" data-tab="register">Đăng ký</button>
+                <div class="login" id="authCard">
+                    <div class="auth-tabs pen" id="authTabs" role="tablist">
+                        <button type="button" data-tab="login" class="on" role="tab">Đăng nhập</button>
+                        <button type="button" data-tab="register" role="tab">Tạo tài khoản</button>
+                        <i class="auth-ink" aria-hidden="true"></i>
+                    </div>
+
+                    <form id="loginForm" autocomplete="on" novalidate>
+                        <div class="fld pen">
+                            <input id="lgUser" autocomplete="username" placeholder=" " required>
+                            <label for="lgUser">Tên đăng nhập</label>
+                        </div>
+                        <div class="fld pen">
+                            <input id="lgPass" type="password" autocomplete="current-password" placeholder=" " required>
+                            <label for="lgPass">Mật khẩu</label>
+                            <button type="button" class="eye" data-for="lgPass" title="Hiện mật khẩu"><i class="fa-regular fa-eye"></i></button>
+                        </div>
+                        <div class="caps" id="capsWarn" hidden>Đang bật Caps Lock</div>
+                        <label class="check pen"><input type="checkbox" id="lgRemember" checked><span>Nhớ tên đăng nhập trên máy này</span></label>
+                        <div class="err" id="lgErr" role="alert"></div>
+                        <button class="btn primary submit pen" type="submit"><span class="t">Đăng nhập</span><i class="fa-solid fa-arrow-right"></i></button>
+                        <button type="button" class="guest pen" id="btnDemo">Xem với tài khoản khách <small>chỉ xem, không sửa dữ liệu</small></button>
+                    </form>
+
+                    <form id="regForm" autocomplete="off" novalidate hidden>
+                        <div class="fld pen">
+                            <input id="rgName" autocomplete="name" maxlength="80" placeholder=" " required>
+                            <label for="rgName">Họ và tên</label>
+                        </div>
+                        <div class="fld pen">
+                            <input id="rgUser" autocomplete="username" maxlength="30" placeholder=" " required>
+                            <label for="rgUser">Tên đăng nhập</label>
+                        </div>
+                        <div class="pw-hint pen">3–30 ký tự: chữ không dấu, số hoặc . _ -</div>
+                        <div class="row2 pen">
+                            <div class="fld">
+                                <input id="rgPass" type="password" autocomplete="new-password" placeholder=" " required>
+                                <label for="rgPass">Mật khẩu</label>
+                            </div>
+                            <div class="fld">
+                                <input id="rgPass2" type="password" autocomplete="new-password" placeholder=" " required>
+                                <label for="rgPass2">Nhập lại</label>
+                            </div>
+                        </div>
+                        <div class="pw-meter pen" id="pwMeter"><i></i><i></i><i></i><i></i><span>Tối thiểu 6 ký tự</span></div>
+                        <div class="err" id="rgErr" role="alert"></div>
+                        <button class="btn primary submit pen" type="submit"><span class="t">Tạo tài khoản</span><i class="fa-solid fa-arrow-right"></i></button>
+                    </form>
                 </div>
 
-                <form id="loginForm" autocomplete="on" novalidate>
-                    <label for="lgUser">Tên đăng nhập</label>
-                    <input id="lgUser" autocomplete="username" required>
-                    <label for="lgPass">Mật khẩu</label>
-                    <input id="lgPass" type="password" autocomplete="current-password" required>
-                    <div class="opts">
-                        <label><input type="checkbox" id="lgRemember" checked> Ghi nhớ đăng nhập</label>
-                        <a href="#" id="toRegister" style="color:var(--accent);font-weight:600;text-decoration:none">Tạo tài khoản</a>
-                    </div>
-                    <div class="err" id="lgErr"></div>
-                    <button class="btn primary submit" type="submit"><i class="fa-solid fa-right-to-bracket"></i> Đăng nhập</button>
-                    <div class="demo">
-                        <button type="button" id="btnDemo"><b><i class="fa-solid fa-user" style="color:#2563eb"></i> Dùng thử</b> · nguoidung / 123456 (chỉ xem)</button>
-                    </div>
-                </form>
+                <div class="sp-status rv">
+                    <div class="prog" id="progBar"><i id="progFill"></i></div>
+                    <div class="sp-status-row"><span id="progText">Đang khởi động</span><span class="mode-badge" id="modeBadge"></span></div>
+                </div>
+            </section>
 
-                <form id="regForm" autocomplete="off" novalidate hidden>
-                    <label for="rgName">Họ và tên</label>
-                    <input id="rgName" autocomplete="name" maxlength="80" required>
-                    <label for="rgUser">Tên đăng nhập</label>
-                    <input id="rgUser" autocomplete="username" maxlength="30" required>
-                    <div class="pw-hint">3–30 ký tự, chữ không dấu, số hoặc . _ -</div>
-                    <div class="row2">
-                        <div><label for="rgPass">Mật khẩu</label><input id="rgPass" type="password" autocomplete="new-password" required></div>
-                        <div><label for="rgPass2">Nhập lại</label><input id="rgPass2" type="password" autocomplete="new-password" required></div>
-                    </div>
-                    <div class="pw-hint">Tối thiểu 6 ký tự</div>
-                    <div class="err" id="rgErr"></div>
-                    <button class="btn primary submit" type="submit"><i class="fa-solid fa-user-plus"></i> Đăng ký &amp; vào hệ thống</button>
-                </form>
-
-                <div class="mode-badge" id="modeBadge"><span class="dot"></span><span>—</span></div>
-            </div>
+            <aside class="sp-note" id="spNote">
+                <div class="sp-note-h"><b id="spMonth">––/––––</b><span id="spMean" hidden>trung bình <b id="spMeanV">–</b> °C</span></div>
+                <p>Mỗi đường là một hàng điểm ảnh nhiệt Landsat, quét từ bắc xuống nam; đỉnh càng cao, mặt đất càng nóng. Đỏ là một phần mười diện tích nóng nhất của tháng, xanh là mặt nước.</p>
+                <div class="sp-cycle" title="Thời gian tới tháng tiếp theo"><i id="spCycle"></i></div>
+                <small class="sp-hint">Rê chuột lên hình để xem nhiệt độ tại từng chỗ.</small>
+            </aside>
         </div>
     </div>
 
-    <!-- ===================== HEADER ===================== -->
-    <header class="topbar">
+    <!-- ===================== THANH TRÊN ===================== -->
+    <header class="appbar" id="appbar">
+        <button class="icon-btn menu-btn" id="btnMenu" title="Menu (phím M)" aria-expanded="false" aria-controls="menu"><span class="burger"><i></i><i></i><i></i></span></button>
         <div class="brand">
             <img class="brand-logo" src="assets/logo.png" alt="Logo HCMUNRE">
             <div>
                 <h1>GEO BIG DATA</h1>
-                <p>Giám sát LST · NDVI · TVDI — 168 phường/xã TP.HCM</p>
+                <p>168 phường, xã TP. Hồ Chí Minh</p>
             </div>
         </div>
 
-        <div class="top-center">
-            <div class="seg idx" id="idxSeg">
-                <button data-idx="LST" class="on" title="Nhiệt độ bề mặt đất"><i class="fa-solid fa-temperature-high"></i><span>LST</span></button>
-                <button data-idx="NDVI" title="Chỉ số thực vật"><i class="fa-solid fa-leaf"></i><span>NDVI</span></button>
-                <button data-idx="TVDI" title="Chỉ số khô hạn"><i class="fa-solid fa-droplet"></i><span>TVDI</span></button>
-            </div>
-            <div class="seg view" id="viewSeg">
-                <button data-view="2D" class="on"><i class="fa-regular fa-map"></i> 2D</button>
-                <button data-view="3D"><i class="fa-solid fa-cube"></i> 3D</button>
-            </div>
-            <div class="seg layer" id="layerSeg">
-                <button data-layer="ward" class="on" title="Tô màu theo trung bình phường/xã"><i class="fa-solid fa-draw-polygon"></i> Phường</button>
-                <button data-layer="pixel" title="Ảnh pixel"><i class="fa-solid fa-border-all"></i> Pixel</button>
-            </div>
-        </div>
+        <nav class="idx-tabs" id="idxSeg" role="tablist" aria-label="Chỉ số">
+            <button data-idx="LST" class="on" role="tab" title="Nhiệt độ bề mặt đất (phím 1)"><i class="sw"></i>Nhiệt độ bề mặt<small>LST</small></button>
+            <button data-idx="NDVI" role="tab" title="Chỉ số thực vật (phím 2)"><i class="sw"></i>Phủ xanh<small>NDVI</small></button>
+            <button data-idx="TVDI" role="tab" title="Chỉ số khô hạn (phím 3)"><i class="sw"></i>Khô hạn<small>TVDI</small></button>
+            <i class="band-ink" aria-hidden="true"></i>
+        </nav>
 
-        <div class="top-right">
-            <select class="sel" id="baseSel" title="Bản đồ nền">
-                <option value="light">Nền sáng</option>
-                <option value="street">Đường phố</option>
-                <option value="sat">Vệ tinh</option>
-                <option value="topo">Địa hình</option>
-            </select>
-            <button class="pill-btn" id="btnArch" title="Kiến trúc lưu trữ & API truy vấn"><span class="dot" id="srcDot"></span><i class="fa-solid fa-diagram-project"></i><span class="txt">Kiến trúc</span></button>
-            <button class="icon-btn admin-only" id="btnAdmin" title="Quản trị"><i class="fa-solid fa-gear"></i></button>
-            <div class="user-chip">
-                <div class="avatar" id="avatar">?</div>
-                <div class="who"><b id="whoName">—</b><span class="role-badge" id="whoRole">—</span></div>
-                <button class="icon-btn" id="btnLogout" title="Đăng xuất" style="width:28px;height:28px"><i class="fa-solid fa-right-from-bracket"></i></button>
-            </div>
+        <div class="appbar-right">
+            <button class="search-btn" id="btnPalette" title="Tìm phường, xã hoặc lệnh (Ctrl + K)"><i class="fa-solid fa-magnifying-glass"></i><span>Tìm phường, xã</span><kbd>Ctrl K</kbd></button>
+            <button class="user-btn" id="btnUser" title="Tài khoản">
+                <span class="avatar" id="avatar">?</span>
+                <span class="who"><b id="whoName">—</b><small id="whoRole">—</small></span>
+            </button>
         </div>
     </header>
 
+    <!-- ===================== MENU 3 GẠCH ===================== -->
+    <div class="menu" id="menu" hidden>
+        <div class="menu-sheet scroll" role="menu" aria-label="Menu">
+            <section>
+                <h4>Bản đồ nền</h4>
+                <div class="base-grid" id="baseList">
+                    <button data-base="light" class="on"><span class="thumb t-light"></span>Bản đồ trắng</button>
+                    <button data-base="google"><span class="thumb t-google"></span>Google Maps</button>
+                    <button data-base="street"><span class="thumb t-street"></span>Đường phố</button>
+                    <button data-base="topo"><span class="thumb t-topo"></span>Địa hình</button>
+                </div>
+            </section>
+            <section>
+                <h4>Hiển thị</h4>
+                <label class="menu-row"><span><i class="fa-regular fa-moon"></i>Giao diện tối</span><span class="switch"><input type="checkbox" id="chkDark"><span></span></span></label>
+                <label class="menu-row"><span><i class="fa-solid fa-border-all"></i>Khung và lưới kinh vĩ độ</span><span class="switch"><input type="checkbox" id="chkGrid"><span></span></span></label>
+                <label class="menu-row"><span><i class="fa-solid fa-signs-post"></i>Tên đường, địa danh</span><span class="switch"><input type="checkbox" id="chkLabels" checked><span></span></span></label>
+            </section>
+            <section>
+                <h4>Công cụ</h4>
+                <button class="menu-item" id="btnExportTab"><i class="fa-solid fa-file-arrow-down"></i>Xuất dữ liệu Excel, GeoJSON</button>
+                <button class="menu-item" id="btnExport"><i class="fa-regular fa-image"></i>Lưu bản đồ thành ảnh</button>
+                <button class="menu-item" id="btnTour"><i class="fa-solid fa-route"></i>Trình diễn 5 nơi nổi bật</button>
+                <button class="menu-item" id="btnShare"><i class="fa-solid fa-link"></i>Sao chép liên kết góc nhìn này</button>
+                <button class="menu-item" id="btnFull"><i class="fa-solid fa-expand"></i>Toàn màn hình<kbd>F</kbd></button>
+            </section>
+            <section>
+                <h4>Hệ thống</h4>
+                <button class="menu-item" id="btnArch"><i class="fa-solid fa-sitemap"></i>Kiến trúc lưu trữ và truy vấn<span class="dot" id="srcDot"></span></button>
+                <button class="menu-item admin-only" id="btnAdmin"><i class="fa-solid fa-user-shield"></i>Quản trị</button>
+                <button class="menu-item" id="btnKeys"><i class="fa-regular fa-keyboard"></i>Phím tắt<kbd>?</kbd></button>
+            </section>
+            <footer class="menu-user">
+                <span class="avatar" id="avatar2">?</span>
+                <span class="who"><b id="whoName2">—</b><small id="whoRole2">—</small></span>
+                <button class="btn" id="btnLogout"><i class="fa-solid fa-arrow-right-from-bracket"></i>Đăng xuất</button>
+            </footer>
+        </div>
+    </div>
+
     <!-- ===================== THÂN TRANG ===================== -->
-    <main class="layout" id="layout">
+    <main class="workspace" id="layout">
 
-        <!-- CỘT TRÁI: thời gian, ngưỡng, xếp hạng -->
-        <aside class="panel left scroll" id="leftPanel">
-            <section class="card" id="secTime">
-                <div class="card-b">
-                    <div class="range-row">
-                        <i class="fa-regular fa-calendar" title="Khoảng thời gian"></i>
-                        <select class="sel w" id="fromSel" title="Từ tháng"></select>
-                        <i class="fa-solid fa-arrow-right"></i>
-                        <select class="sel w" id="toSel" title="Đến tháng"></select>
-                    </div>
-                    <div class="seg sm" id="modeSeg" style="width:100%;display:flex;margin-top:7px">
-                        <button data-mode="period" class="on flex1">Trung bình</button>
-                        <button data-mode="month" class="flex1">Từng tháng</button>
-                        <button data-mode="year" class="flex1">Từng năm</button>
-                    </div>
-                    <div class="data-note">
-                        <span id="dataNote"></span>
-                        <label class="mini-toggle" title="Chỉ dùng các tháng có ảnh vệ tinh thật (bỏ tháng nội suy)">
-                            <span class="switch"><input type="checkbox" id="obsOnly"><span></span></span>Chỉ ảnh thật
-                        </label>
-                    </div>
-                </div>
-            </section>
-
-            <details class="card" open id="secFilter">
-                <summary class="card-h">
-                    <span><i class="fa-solid fa-filter lead"></i>Lọc ngưỡng</span>
-                    <span class="h-right"><span id="filterSum"></span><span class="count-badge" id="filterCount" hidden>0</span><i class="fa-solid fa-chevron-down chev"></i></span>
-                </summary>
-                <div class="card-b">
-                    <div id="thrBox"></div>
-                    <div class="presets">
-                        <button class="chip" data-preset="hot">🔥 LST&gt;40</button>
-                        <button class="chip" data-preset="bare">🏙️ NDVI&lt;0.2</button>
-                        <button class="chip" data-preset="dry">🏜️ TVDI&gt;0.4</button>
-                        <button class="chip" data-preset="none" title="Bỏ lọc">✕ Bỏ</button>
-                    </div>
-                    <div class="result-chip" id="resultChip" hidden></div>
-                </div>
-            </details>
-
-            <section class="card rank">
-                <div class="card-h">
-                    <span><i class="fa-solid fa-ranking-star lead"></i>Xếp hạng <span class="count-badge" id="rankCount">0</span></span>
-                    <span class="h-right">
-                        <label class="mini-toggle" title="Chỉ hiện phường/xã thỏa ngưỡng">
-                            <span class="switch"><input type="checkbox" id="onlyMatch"><span></span></span><span class="t">Thỏa lọc</span>
-                        </label>
-                        <button class="icon-btn sm" id="btnCsv" title="Xuất bảng xếp hạng (CSV)"><i class="fa-solid fa-file-csv" style="color:#16a34a"></i></button>
-                        <button class="icon-btn sm" id="btnGeo" title="Xuất GeoJSON"><i class="fa-solid fa-map-location-dot" style="color:#2563eb"></i></button>
-                    </span>
-                </div>
-                <div class="rank-tools">
-                    <div class="search" id="searchWrap">
-                        <i class="fa-solid fa-magnifying-glass"></i>
-                        <input id="searchBox" placeholder="Tìm phường/xã…" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="comboList">
-                        <button class="clear" id="searchClear" title="Xoá" hidden><i class="fa-solid fa-xmark"></i></button>
-                        <div class="combo-list scroll" id="comboList" role="listbox" hidden></div>
-                    </div>
-                </div>
-                <div class="rank-head" id="rankHead">
-                    <span>#</span><span>Phường / Xã</span>
-                    <button data-sort="LST">LST ↓</button><button data-sort="NDVI">NDVI ↑</button><button data-sort="TVDI">TVDI ↓</button>
-                </div>
-                <div class="rank-list scroll" id="rankList"></div>
-            </section>
-        </aside>
-
-        <!-- BẢN ĐỒ -->
-        <section class="card mapcard" id="mapcard">
+        <!-- BẢN ĐỒ + DÒNG THỜI GIAN -->
+        <section class="stage" id="mapcard">
             <div class="mapwrap" id="mapwrap">
                 <div id="map"></div>
                 <div id="frame"></div>
 
-                <div class="map-title" id="mapTitle">
-                    <h2><span id="mapTitleH">—</span><span class="src-badge" id="mapBadge" hidden></span></h2>
-                    <p id="mapTitleP">—</p>
+                <div class="view-ctl">
+                    <div class="seg" id="viewSeg" aria-label="Kiểu bản đồ">
+                        <button data-view="2D" class="on" title="Bản đồ phẳng (phím D)">Phẳng</button>
+                        <button data-view="3D" title="Mỗi phường dựng thành khối nổi theo giá trị (phím D)">Nổi khối</button>
+                    </div>
+                    <div class="seg" id="layerSeg" aria-label="Cách tô màu">
+                        <button data-layer="ward" class="on" title="Một màu cho mỗi phường theo giá trị trung bình (phím P)">Theo phường</button>
+                        <button data-layer="pixel" title="Tô từng ô ảnh vệ tinh 120 m (phím P)">Ô ảnh 120 m</button>
+                    </div>
                 </div>
 
-                <div class="north" id="north" title="Hướng Bắc (bấm để xoay về Bắc)">
-                    <svg id="northSvg" width="34" height="48" viewBox="0 0 40 58">
-                        <text x="20" y="12" text-anchor="middle" font-size="12" font-weight="800" fill="#0f172a" font-family="Be Vietnam Pro, sans-serif">N</text>
-                        <polygon points="20,15 29,48 20,41 11,48" fill="#fff" stroke="#0f172a" stroke-width="1.4" />
-                        <polygon points="20,15 20,41 11,48" fill="#0f172a" />
-                        <circle cx="20" cy="36" r="2" fill="#dc2626" />
-                    </svg>
+                <!-- Bảng điều khiển chế độ nổi khối -->
+                <div class="d3-panel" id="d3Panel" hidden>
+                    <div class="d3-h"><b>Nổi khối</b><button class="icon-btn sm ghost" id="d3Collapse" title="Thu gọn"><i class="fa-solid fa-minus"></i></button></div>
+                    <div class="d3-b">
+                        <div class="d3-row">
+                            <span>Dựng khối</span>
+                            <div class="seg xs" id="d3Mode">
+                                <button data-m="ward" class="on" title="Mỗi phường, xã là một khối">Theo phường</button>
+                                <button data-m="terrain" title="Lưới ô 480 m – thấy rõ điểm nóng bên trong phường">Lưới 480 m</button>
+                            </div>
+                        </div>
+                        <div class="d3-row">
+                            <span>Chiều cao theo</span>
+                            <div class="seg xs" id="d3Height">
+                                <button data-h="same" class="on" title="Cùng chỉ số đang tô màu">Như màu</button>
+                                <button data-h="LST">Nhiệt</button>
+                                <button data-h="NDVI">Xanh</button>
+                                <button data-h="TVDI">Hạn</button>
+                            </div>
+                        </div>
+                        <div class="d3-row">
+                            <span>Độ cao khối</span>
+                            <input type="range" id="d3Exag" min="0.3" max="2.5" step="0.05" value="1" aria-label="Độ cao khối">
+                        </div>
+                        <div class="d3-row toggles">
+                            <label class="mini-toggle"><span class="switch"><input type="checkbox" id="d3Labels" checked><span></span></span>Nhãn 5 nơi nổi bật</label>
+                            <label class="mini-toggle"><span class="switch"><input type="checkbox" id="d3Orbit"><span></span></span>Tự xoay</label>
+                        </div>
+                    </div>
                 </div>
 
-                <div class="map-tools">
-                    <button class="icon-btn" id="btnHome" title="Về toàn thành phố"><i class="fa-solid fa-house"></i></button>
-                    <button class="icon-btn" id="btnQuery" title="Truy vấn điểm: bấm lên bản đồ để xem chuỗi giá trị pixel từ ảnh COG"><i class="fa-solid fa-crosshairs"></i></button>
-                    <button class="icon-btn" id="btnGrid" title="Khung & lưới toạ độ"><i class="fa-solid fa-table-cells"></i></button>
-                    <button class="icon-btn" id="btnExport" title="Xuất bản đồ PNG (có khung, toạ độ, la bàn, thang màu)"><i class="fa-solid fa-image"></i></button>
-                    <button class="icon-btn" id="btnTour" title="Trình diễn: bay qua 5 phường/xã nổi bật"><i class="fa-solid fa-plane"></i></button>
+                <div class="map-tools" id="mapTools">
+                    <button class="tool compass" id="north" data-tip="Hướng Bắc, bấm để xoay về Bắc" aria-label="Hướng Bắc">
+                        <svg id="northSvg" width="20" height="30" viewBox="0 0 40 58" aria-hidden="true">
+                            <text x="20" y="12" text-anchor="middle" font-size="13" font-weight="700" fill="currentColor" font-family="Source Sans 3, sans-serif">B</text>
+                            <polygon points="20,16 29,48 20,41 11,48" fill="none" stroke="currentColor" stroke-width="2" />
+                            <polygon points="20,16 20,41 11,48" fill="currentColor" />
+                        </svg>
+                    </button>
+                    <span class="sep"></span>
+                    <button class="tool" id="btnZoomIn" data-tip="Phóng to" aria-label="Phóng to"><i class="fa-solid fa-plus"></i></button>
+                    <button class="tool" id="btnZoomOut" data-tip="Thu nhỏ" aria-label="Thu nhỏ"><i class="fa-solid fa-minus"></i></button>
+                    <span class="sep"></span>
+                    <button class="tool" id="btnHome" data-tip="Về toàn thành phố (H)" aria-label="Về toàn thành phố"><i class="fa-solid fa-house"></i></button>
+                    <button class="tool" id="btnQuery" data-tip="Tra giá trị tại một điểm" aria-label="Tra giá trị tại một điểm"><i class="fa-solid fa-location-crosshairs"></i></button>
                 </div>
 
                 <div class="legend" id="legend">
-                    <div class="lt" id="legTitle">LST (°C)</div>
+                    <div class="lg-head">
+                        <h2 id="mapTitleH">—</h2>
+                        <span class="src-badge" id="mapBadge" hidden></span>
+                    </div>
+                    <p class="lg-ctx" id="mapTitleP">—</p>
                     <div class="bar-wrap">
                         <div class="marker" id="legMarker"><b id="legMarkerV">0</b><i></i></div>
+                        <div class="hist" id="legHist"></div>
                         <div class="bar" id="legBar"></div>
                     </div>
                     <div class="ticks" id="legTicks"></div>
@@ -228,88 +250,182 @@
                     <div class="extra" id="legExtra"></div>
                 </div>
 
-                <div class="readout mono" id="readout" hidden></div>
-                <div class="tip" id="tip" hidden></div>
+                <div class="readout" id="readout" hidden></div>
+                <div class="hov" id="hov" hidden></div>
+                <div class="pin" id="pin" hidden></div>
                 <div class="busy" id="busy" hidden><i class="fa-solid fa-circle-notch fa-spin"></i><span id="busyT">Đang xử lý…</span></div>
-
-                <button class="edge-btn l" id="toggleLeft" title="Ẩn/hiện cột trái"><i class="fa-solid fa-chevron-left"></i></button>
-                <button class="edge-btn r" id="toggleRight" title="Ẩn/hiện cột phải"><i class="fa-solid fa-chevron-right"></i></button>
+                <button class="panel-toggle" id="toggleRight" title="Ẩn bảng phân tích"><i class="fa-solid fa-chevron-right"></i></button>
             </div>
 
-            <div class="timeline">
-                <button class="icon-btn" id="tlPrev" title="Khung trước (←)"><i class="fa-solid fa-backward-step"></i></button>
-                <button class="play" id="tlPlay" title="Chạy animation (Space)"><i class="fa-solid fa-play"></i></button>
-                <button class="icon-btn" id="tlNext" title="Khung sau (→)"><i class="fa-solid fa-forward-step"></i></button>
+            <div class="timeline" id="timeline">
+                <div class="tl-btns">
+                    <button class="icon-btn ghost" id="tlPrev" title="Khung trước (←)"><i class="fa-solid fa-backward-step"></i></button>
+                    <button class="play" id="tlPlay" title="Chạy theo thời gian (phím cách)"><svg class="ring" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="22" /></svg><i class="fa-solid fa-play"></i></button>
+                    <button class="icon-btn ghost" id="tlNext" title="Khung sau (→)"><i class="fa-solid fa-forward-step"></i></button>
+                </div>
                 <div class="tl-now"><b id="tlNow">—</b><small id="tlSub">—</small></div>
-                <div class="tl-track">
+                <div class="tl-track" id="tlTrack">
+                    <canvas id="tlBars" aria-hidden="true"></canvas>
                     <input type="range" id="tlRange" min="0" max="0" value="0" aria-label="Thời gian">
-                    <div class="tl-strip" id="tlStrip" title="Xanh: ảnh vệ tinh thật · Xám: tháng nội suy"></div>
+                    <i class="tl-hl" id="tlHl" hidden></i>
+                    <div class="tl-tip" id="tlTip" hidden></div>
                     <div class="tl-years" id="tlYears"></div>
                 </div>
-                <select class="sel" id="speedSel" title="Tốc độ">
-                    <option value="2400">Chậm</option>
-                    <option value="1400" selected>Vừa</option>
-                    <option value="800">Nhanh</option>
-                </select>
-                <label class="mini-toggle"><span class="switch"><input type="checkbox" id="loopChk" checked><span></span></span>Lặp</label>
+                <div class="tl-side">
+                    <div class="tl-range">
+                        <select class="sel" id="fromSel" title="Từ tháng" aria-label="Từ tháng"></select>
+                        <span>đến</span>
+                        <select class="sel" id="toSel" title="Đến tháng" aria-label="Đến tháng"></select>
+                    </div>
+                    <div class="seg" id="modeSeg" aria-label="Cách gộp thời gian">
+                        <button data-mode="period" class="on" title="Trung bình cả khoảng thời gian">Cả kỳ</button>
+                        <button data-mode="month" title="Xem từng tháng">Tháng</button>
+                        <button data-mode="year" title="Trung bình từng năm">Năm</button>
+                    </div>
+                    <div class="tl-more">
+                        <button class="icon-btn" id="btnTlOpts" title="Tùy chọn thời gian" aria-expanded="false"><i class="fa-solid fa-sliders"></i><span class="dot" id="obsDot" hidden></span></button>
+                        <div class="pop" id="tlOpts" hidden>
+                            <label class="pop-row"><span>Tốc độ chạy</span>
+                                <select class="sel" id="speedSel">
+                                    <option value="2400">Chậm</option>
+                                    <option value="1400" selected>Vừa</option>
+                                    <option value="800">Nhanh</option>
+                                </select>
+                            </label>
+                            <label class="pop-row"><span>Chạy lặp lại</span><span class="switch"><input type="checkbox" id="loopChk" checked><span></span></span></label>
+                            <label class="pop-row"><span>Chỉ tính tháng có ảnh thật</span><span class="switch"><input type="checkbox" id="obsOnly"><span></span></span></label>
+                            <p class="pop-note" id="dataNote"></p>
+                        </div>
+                    </div>
+                </div>
             </div>
         </section>
 
-        <!-- CỘT PHẢI: chi tiết + thống kê + truy vấn điểm -->
-        <aside class="panel right" id="rightPanel">
-            <section class="card">
-                <div class="tabs" id="rTabs">
-                    <button data-tab="ward" class="on"><i class="fa-solid fa-location-dot"></i> Phường/Xã</button>
-                    <button data-tab="stats"><i class="fa-solid fa-chart-column"></i> Thống kê</button>
-                    <button data-tab="point"><i class="fa-solid fa-crosshairs"></i> Điểm</button>
+        <!-- BẢNG PHÂN TÍCH (một cột bên phải) -->
+        <aside class="inspector" id="rightPanel">
+            <nav class="tabs" id="rTabs" role="tablist">
+                <button data-tab="ward" class="on" role="tab"><i class="fa-solid fa-city"></i><span>Tổng quan</span></button>
+                <button data-tab="rank" role="tab"><i class="fa-solid fa-list-ol"></i><span>Xếp hạng</span></button>
+                <button data-tab="stats" role="tab"><i class="fa-solid fa-chart-column"></i><span>Thống kê</span></button>
+                <button data-tab="cmp" role="tab"><i class="fa-solid fa-code-compare"></i><span>So sánh</span><em class="count-badge" id="cmpCount" hidden>0</em></button>
+                <button data-tab="point" role="tab"><i class="fa-solid fa-location-crosshairs"></i><span>Tra điểm</span></button>
+                <button data-tab="export" role="tab"><i class="fa-solid fa-file-arrow-down"></i><span>Xuất file</span></button>
+                <i class="tab-ink" aria-hidden="true"></i>
+            </nav>
+            <div class="tab-body scroll" id="tabWard"></div>
+            <div class="tab-body scroll" id="tabRank" hidden>
+                <div class="rank-tools">
+                    <div class="search" id="searchWrap">
+                        <i class="fa-solid fa-magnifying-glass"></i>
+                        <input id="searchBox" placeholder="Lọc theo tên phường, xã" autocomplete="off" aria-label="Lọc theo tên phường, xã">
+                        <button class="clear" id="searchClear" title="Xoá" hidden><i class="fa-solid fa-xmark"></i></button>
+                    </div>
                 </div>
-                <div class="tab-body scroll" id="tabWard"></div>
-                <div class="tab-body scroll" id="tabStats" hidden></div>
-                <div class="tab-body scroll" id="tabPoint" hidden></div>
-            </section>
+                <details class="filter" id="secFilter">
+                    <summary>
+                        <span>Lọc theo ngưỡng</span>
+                        <span class="h-right"><span id="filterSum"></span><span class="count-badge" id="filterCount" hidden>0</span><i class="fa-solid fa-chevron-down chev"></i></span>
+                    </summary>
+                    <div class="filter-b">
+                        <div id="thrBox"></div>
+                        <div class="presets">
+                            <button class="chip" data-preset="hot">Nóng trên 40 °C</button>
+                            <button class="chip" data-preset="bare">Ít cây xanh</button>
+                            <button class="chip" data-preset="dry">Khô hạn</button>
+                            <button class="chip ghost" data-preset="none" title="Tắt mọi bộ lọc">Bỏ lọc</button>
+                        </div>
+                    </div>
+                </details>
+                <div class="result-chip" id="resultChip" hidden></div>
+                <div class="rank-bar">
+                    <span><b id="rankCount">0</b> phường, xã có số liệu</span>
+                    <label class="mini-toggle" title="Chỉ hiện phường, xã thỏa bộ lọc"><span class="switch"><input type="checkbox" id="onlyMatch"><span></span></span>Chỉ nơi thỏa lọc</label>
+                </div>
+                <div class="rank-head" id="rankHead">
+                    <span>#</span><span>Phường, xã</span>
+                    <button data-sort="LST">LST</button><button data-sort="NDVI">NDVI</button><button data-sort="TVDI">TVDI</button>
+                </div>
+                <div class="rank-list" id="rankList"></div>
+            </div>
+            <div class="tab-body scroll" id="tabStats" hidden></div>
+            <div class="tab-body scroll" id="tabCmp" hidden></div>
+            <div class="tab-body scroll" id="tabExport" hidden></div>
+            <div class="tab-body scroll" id="tabPoint" hidden></div>
         </aside>
     </main>
 
-    <!-- ===================== MODAL QUẢN TRỊ (admin) ===================== -->
+    <!-- ===================== TÌM NHANH (Ctrl + K) ===================== -->
+    <div class="palette" id="palette" hidden>
+        <div class="pal-box" role="dialog" aria-label="Tìm nhanh">
+            <div class="pal-in"><i class="fa-solid fa-magnifying-glass"></i><input id="palInput" placeholder="Gõ tên phường, xã hoặc việc cần làm" autocomplete="off"><kbd>Esc</kbd></div>
+            <div class="pal-list scroll" id="palList"></div>
+            <div class="pal-foot"><span><kbd>↑</kbd><kbd>↓</kbd> chọn</span><span><kbd>Enter</kbd> mở</span><span><kbd>?</kbd> phím tắt</span></div>
+        </div>
+    </div>
+
+    <!-- ===================== PHÍM TẮT ===================== -->
+    <div class="modal" id="keysModal" hidden>
+        <div class="keys-box">
+            <h3>Phím tắt</h3>
+            <div class="keys">
+                <span><kbd>Ctrl</kbd><kbd>K</kbd></span><span>Tìm phường, xã hoặc lệnh</span>
+                <span><kbd>M</kbd></span><span>Mở menu</span>
+                <span><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd></span><span>Nhiệt độ, phủ xanh, khô hạn</span>
+                <span><kbd>D</kbd></span><span>Bản đồ phẳng / nổi khối</span>
+                <span><kbd>P</kbd></span><span>Tô theo phường / ô ảnh</span>
+                <span><kbd>Cách</kbd></span><span>Chạy / dừng theo thời gian</span>
+                <span><kbd>←</kbd><kbd>→</kbd></span><span>Tháng trước / tháng sau</span>
+                <span><kbd>H</kbd></span><span>Về toàn thành phố</span>
+                <span><kbd>T</kbd></span><span>Giao diện sáng / tối</span>
+                <span><kbd>F</kbd></span><span>Toàn màn hình</span>
+                <span><kbd>Esc</kbd></span><span>Đóng thẻ thông tin, bỏ chọn</span>
+            </div>
+            <button class="icon-btn ghost modal-close" data-close="keysModal" title="Đóng"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+    </div>
+
+    <!-- ===================== QUẢN TRỊ (admin) ===================== -->
     <div class="modal" id="adminModal" hidden>
-        <div class="card modal-box">
+        <div class="modal-box">
             <nav class="modal-nav" id="admNav">
-                <h4><i class="fa-solid fa-user-shield" style="color:#db2777"></i> Quản trị</h4>
-                <button data-p="data" class="on"><i class="fa-solid fa-satellite"></i> Dữ liệu</button>
-                <button data-p="users"><i class="fa-solid fa-users"></i> Tài khoản</button>
-                <button data-p="log"><i class="fa-solid fa-clock-rotate-left"></i> Nhật ký</button>
-                <button data-p="style"><i class="fa-solid fa-palette"></i> Thang màu</button>
-                <button data-p="tool"><i class="fa-solid fa-file-excel"></i> Xử lý ảnh .tif</button>
+                <h4>Quản trị</h4>
+                <button data-p="data" class="on"><i class="fa-solid fa-satellite"></i>Dữ liệu</button>
+                <button data-p="users"><i class="fa-solid fa-users"></i>Tài khoản</button>
+                <button data-p="log"><i class="fa-solid fa-clock-rotate-left"></i>Nhật ký</button>
+                <button data-p="style"><i class="fa-solid fa-palette"></i>Thang màu</button>
+                <button data-p="tool"><i class="fa-solid fa-file-excel"></i>Xử lý ảnh .tif</button>
             </nav>
             <div class="modal-main scroll" id="admMain"></div>
-            <button class="icon-btn modal-close" id="admClose" title="Đóng"><i class="fa-solid fa-xmark"></i></button>
+            <button class="icon-btn ghost modal-close" id="admClose" title="Đóng"><i class="fa-solid fa-xmark"></i></button>
         </div>
     </div>
 
-    <!-- ===================== MODAL KIẾN TRÚC & API ===================== -->
+    <!-- ===================== KIẾN TRÚC & TRUY VẤN ===================== -->
     <div class="modal" id="archModal" hidden>
-        <div class="card modal-box">
+        <div class="modal-box">
             <nav class="modal-nav" id="archNav">
-                <h4><i class="fa-solid fa-diagram-project" style="color:#4f46e5"></i> Kiến trúc</h4>
-                <button data-p="overview" class="on"><i class="fa-solid fa-sitemap"></i> Tổng quan</button>
-                <button data-p="query"><i class="fa-solid fa-magnifying-glass-chart"></i> Truy vấn API</button>
-                <button data-p="db"><i class="fa-solid fa-database"></i> CSDL PostGIS</button>
-                <button data-p="perf"><i class="fa-solid fa-gauge-high"></i> Hiệu năng</button>
+                <h4>Kiến trúc</h4>
+                <button data-p="overview" class="on"><i class="fa-solid fa-diagram-project"></i>Tổng quan</button>
+                <button data-p="query"><i class="fa-solid fa-magnifying-glass-chart"></i>Truy vấn</button>
+                <button data-p="db"><i class="fa-solid fa-database"></i>Cơ sở dữ liệu</button>
+                <button data-p="perf"><i class="fa-solid fa-gauge-high"></i>Hiệu năng</button>
             </nav>
             <div class="modal-main scroll" id="archMain"></div>
-            <button class="icon-btn modal-close" id="archClose" title="Đóng"><i class="fa-solid fa-xmark"></i></button>
+            <button class="icon-btn ghost modal-close" id="archClose" title="Đóng"><i class="fa-solid fa-xmark"></i></button>
         </div>
     </div>
 
-    <div id="toasts"></div>
+    <div id="toasts" aria-live="polite"></div>
 
-    <script src="assets/js/core.js"></script>
-    <script src="assets/js/backend.js"></script>
-    <script src="assets/js/map.js"></script>
-    <script src="assets/js/map3d.js"></script>
-    <script src="assets/js/panels.js"></script>
-    <script src="assets/js/admin.js"></script>
-    <script src="assets/js/main.js"></script>
+    <script src="assets/js/core.js?v=20261112b"></script>
+    <script src="assets/js/backend.js?v=20261112b"></script>
+    <script src="assets/js/map.js?v=20261112b"></script>
+    <script src="assets/js/map3d.js?v=20261112b"></script>
+    <script src="assets/js/panels.js?v=20261112b"></script>
+    <script src="assets/js/export.js?v=20261112b"></script>
+    <script src="assets/js/admin.js?v=20261112b"></script>
+    <script src="assets/js/login.js?v=20261112b"></script>
+    <script src="assets/js/main.js?v=20261112b"></script>
 </body>
 
 </html>

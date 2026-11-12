@@ -21,7 +21,7 @@ function validateNewUser(u, name, p, p2) {
 const Local = {
     USERS: 'webgis_users_v1', SESSION: 'webgis_session_v1', LOG: 'webgis_log_v1',
     // mã băm mật khẩu admin (không lưu mật khẩu gốc)
-    ADMIN_HASH: 'acdf0566df99f0edcd44e53b4352234d73d754e887e0bccf1b150755326d5d92',
+    ADMIN_HASH: '9541e1fa4d34128e7b4a4329d746331fa4c529e4865222b5d612046ae4d107ec',
     hash: (u, p) => sha256(`${u}::${p}::webgis-tk13`),
     users() { return store.get(this.USERS, []) || []; },
     save(us) { store.set(this.USERS, us); },
@@ -137,34 +137,33 @@ const Backend = {
     },
 
     // ---------- TÀI KHOẢN ----------
-    _keep(tok, remember) {
-        this.token = tok;
+    // Mỗi lần mở trang đều phải đăng nhập: token chỉ giữ trong bộ nhớ của trang, không lưu lại trên máy.
+    _keep(tok) { this.token = tok; },
+    // phiên còn lưu từ phiên bản cũ (từng tự vào thẳng bản đồ) -> huỷ trên máy chủ rồi xoá khỏi trình duyệt
+    async dropOldSession() {
+        const old = store.get(TOKEN_KEY) || store.get(TOKEN_KEY, null, true);
         store.del(TOKEN_KEY);
-        store.set(TOKEN_KEY, tok, !remember);
+        store.del(Local.SESSION);
+        if (old && this.online) {
+            try { await fetch('api/auth/logout', { method: 'POST', headers: { Authorization: 'Bearer ' + old } }); } catch (e) { }
+        }
     },
-    async restore() {
-        if (!this.online) return Local.restore();
-        this.token = store.get(TOKEN_KEY) || store.get(TOKEN_KEY, null, true);
-        if (!this.token) return null;
-        try { return (await this.req('GET', 'api/auth/me')).user; }
-        catch (e) { store.del(TOKEN_KEY); this.token = null; return null; }
-    },
-    async login(u, p, remember = true) {
-        if (!this.online) return Local.login(u, p, remember);
+    async login(u, p) {
+        if (!this.online) { const x = Local.login(u, p, false); store.del(Local.SESSION); return x; }
         const j = await this.req('POST', 'api/auth/login', { username: String(u).trim(), password: p });
-        this._keep(j.token, remember);
+        this._keep(j.token);
         return j.user;
     },
     async register(u, name, p) {
-        if (!this.online) return Local.register(u, name, p);
+        if (!this.online) { const x = Local.register(u, name, p); store.del(Local.SESSION); return x; }
         const j = await this.req('POST', 'api/auth/register', { username: u, full_name: name.trim(), password: p });
-        this._keep(j.token, true);
+        this._keep(j.token);
         return j.user;
     },
     async logout() {
         if (!this.online) return Local.logout(USER?.u);
         try { await this.req('POST', 'api/auth/logout'); } catch (e) { }
-        store.del(TOKEN_KEY); this.token = null;
+        this.token = null;
     },
 
     // ---------- QUẢN TRỊ ----------

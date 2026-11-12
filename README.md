@@ -37,7 +37,7 @@ Yêu cầu: Python 3.10+, PostgreSQL 16 + PostGIS (đã cài kèm pgAdmin 4), �
 2. **Chạy web:** bấm đúp `chay_webgis.bat` → trình duyệt mở `http://127.0.0.1:8000`. Tài liệu API, bấm thử trực tiếp: `http://127.0.0.1:8000/docs`.
 3. **Xem CSDL bằng pgAdmin 4:** Servers → PostgreSQL 16 → Databases → `geobigdata` → Schemas → public → Tables. Truy vấn mẫu: mở `backend/truy_van_mau.sql` trong Query Tool.
 
-Tài khoản: `admin` (giữ mật khẩu admin như bản web cũ), `nguoidung / 123456` (chỉ xem). Người dùng mới tự **Đăng ký** ở màn hình đăng nhập (vai trò người dùng). Mật khẩu lưu dạng băm PBKDF2-SHA256 trong bảng `app_user`.
+Tài khoản: `admin` (quản trị; đặt mật khẩu bằng cách bấm đúp **`dat_mat_khau_admin.bat`** rồi gõ mật khẩu mới), `nguoidung / 123456` (chỉ xem). Người dùng mới tự **Tạo tài khoản** ở màn hình đăng nhập (vai trò người dùng). Mật khẩu lưu dạng băm PBKDF2-SHA256 trong bảng `app_user`. Mỗi lần mở web đều phải đăng nhập lại (không tự vào bằng phiên cũ).
 
 **Chế độ offline / GitHub Pages:** nếu mở trang mà không có máy chủ API (ví dụ GitHub Pages), web tự chuyển sang đọc bản chụp tĩnh trong `data/` (do `python -m backend.pipeline web` xuất từ CSDL); tài khoản khi đó lưu trên trình duyệt. Các chức năng đọc trực tiếp ảnh COG (truy vấn điểm, tile 30 m, đo hiệu năng) cần máy chủ API.
 
@@ -49,12 +49,25 @@ python -m backend.pipeline cog  --input "D:/data tiff"   # GeoTIFF -> COG (Objec
 python -m backend.pipeline fill                          # lấp tháng thiếu + kiểm định chéo
 python -m backend.pipeline db                            # nạp PostgreSQL/PostGIS
 python -m backend.pipeline web                           # xuất data/ cho chế độ offline
+python -m backend.pipeline clip                          # cắt lại ảnh web theo ranh giới TP.HCM rồi xuất data/
 python -m backend.benchmark                              # đo hiệu năng
 ```
 
+## 2b. Giao diện WebGIS (bản 12/11/2026)
+
+- **Đăng nhập:** nền là "đường nhiệt" vẽ từ ảnh LST Landsat thật: mỗi đường là một hàng điểm ảnh cắt ngang thành phố, đỉnh càng cao càng nóng; đoạn đỏ là 10 % diện tích nóng nhất của tháng, đoạn xanh là mặt nước. Lần đầu các đường hiện dần như một lượt quét của vệ tinh, sau đó chuyển chậm qua các tháng mùa khô. Đăng nhập xong các đường hạ phẳng rồi bản đồ bay vào TP.HCM. Mỗi lần mở trang đều phải đăng nhập; ô "Nhớ tên đăng nhập" chỉ nhớ tên, không nhớ mật khẩu.
+- **Bố cục:** thanh trên (menu ☰, tên hệ thống, ba chỉ số Nhiệt độ bề mặt · Phủ xanh · Khô hạn, ô tìm nhanh, tài khoản) · bản đồ ở giữa · **một bảng phân tích bên phải** (ẩn/hiện bằng nút mũi tên ở mép bản đồ) · dòng thời gian ở đáy bản đồ.
+- **Menu ☰ (phím `M`)** gom các mục phụ: bản đồ nền (Bản đồ trắng mặc định, **Google Maps**, Đường phố, Địa hình), giao diện tối, khung và lưới kinh vĩ độ, tên đường/địa danh, xuất dữ liệu, lưu ảnh bản đồ, trình diễn 5 nơi nổi bật, sao chép liên kết, toàn màn hình, kiến trúc lưu trữ và truy vấn, quản trị (admin), phím tắt, đăng xuất.
+- **Bảng phân tích** có các thẻ: *Tổng quan* (toàn thành hoặc phường đang chọn: 3 chỉ số, diễn biến, lịch theo tháng, thông tin hành chính) · *Xếp hạng* (lọc theo tên, lọc theo ngưỡng LST/NDVI/TVDI, bảng 168 phường sắp xếp được) · *Thống kê* (phân bố, tương quan cây xanh – nhiệt độ) · *So sánh* (tối đa 4 phường) · *Xuất file* · *Điểm* (hiện khi tra giá trị tại một điểm).
+- **Xuất file:** bảng **Excel (.xlsx)** theo phạm vi (tất cả, thỏa bộ lọc, đang so sánh) và nội dung (khung đang xem, chuỗi theo tháng, chuỗi theo năm; mỗi chỉ số một trang, có trang Thông tin và Nguồn từng tháng), **CSV**, **GeoJSON** ranh giới kèm số liệu (mở bằng QGIS/ArcGIS), **ảnh bản đồ PNG**, **ảnh gốc GeoTIFF (COG 30 m)** của tháng đang xem. File Excel được tạo ngay trên trình duyệt, không cần thư viện ngoài.
+- **Trên bản đồ:** Phẳng / Nổi khối, Theo phường / Ô ảnh 120 m (góc trên trái); kim chỉ bắc, phóng to/thu nhỏ, về toàn thành, tra giá trị tại điểm (góc trên phải); chú giải kiêm tên bản đồ (góc dưới trái). Bấm một phường để mở thẻ thông tin, bấm lại đúng phường đó để đóng.
+- **Dòng thời gian:** dải màu mỗi vạch một tháng (màu theo trung bình toàn thành), tháng nội suy có vạch chéo; chọn khoảng thời gian, Cả kỳ / Tháng / Năm; nút tùy chọn có tốc độ chạy, chạy lặp lại, *chỉ tính tháng có ảnh thật*.
+- **Tìm nhanh `Ctrl + K`** và phím tắt: `1 2 3` chỉ số, `D` nổi khối, `P` ô ảnh, `Cách` chạy thời gian, `← →` tháng, `H` về toàn thành, `T` sáng/tối, `F` toàn màn hình, `M` menu, `?` phím tắt.
+- **Ảnh hiển thị luôn cắt theo ranh giới TP.HCM:** trước đây khoảng một phần ba số tháng (tháng nội suy và tháng tải bổ sung từ GEE) được xuất theo khung chữ nhật nên lộ biển, tỉnh lân cận và đường ghép giữa các cảnh Landsat chụp khác ngày. Nay ảnh PNG 120 m và tile 30 m đều cắt theo hợp 168 phường/xã (`raster.clip_mask`); số liệu thống kê theo phường không đổi.
+
 ## 3. Dữ liệu 01/2017 – 10/2026
 
-Mỗi chỉ số có đủ **118 tháng**. Ảnh vệ tinh thật: LST 58, NDVI 59, TVDI 58 tháng; các tháng còn lại (mùa mưa mây phủ kín, Landsat không chụp được mặt đất) được **nội suy** và luôn gắn nhãn:
+Mỗi chỉ số có đủ **118 tháng**. Ảnh vệ tinh thật: **LST 95, NDVI 114, TVDI 58 tháng** (đã bổ sung từ GEE, xem cuối mục); các tháng còn lại (mùa mưa mây phủ kín) được **nội suy** và luôn gắn nhãn:
 
 - Trên bản đồ có nhãn "Nội suy"/"Ảnh thật"; dải màu dưới thanh thời gian: tím = ảnh thật, xám = nội suy.
 - Công tắc **"Chỉ ảnh thật"** loại toàn bộ tháng nội suy khỏi mọi phép tính.
@@ -66,17 +79,43 @@ Phương pháp nội suy (từng pixel 30 m): pipeline so sánh 3 cách bằng *
 2. Khí hậu tháng: trung bình các năm của cùng tháng (giữ chu kỳ mùa khô – mùa mưa);
 3. Khí hậu tháng + dị thường suy giảm: dị thường so với khí hậu tháng được nội suy rồi giảm dần theo khoảng cách tới ảnh thật, hằng số τ chọn bằng kiểm định chéo.
 
-Kết quả kiểm định chéo 4-fold (sai số từng pixel 30 m; sai số trung bình theo phường nhỏ hơn):
+Kết quả kiểm định chéo 4-fold sau khi bổ sung ảnh GEE (sai số từng ô ảnh 30 m; sai số trung bình theo phường nhỏ hơn):
 
-| Chỉ số | Nội suy tuyến tính (**đang dùng**) | Khí hậu tháng | Khí hậu tháng + dị thường suy giảm |
+| Chỉ số | Nội suy tuyến tính | Khí hậu tháng | Khí hậu tháng + dị thường suy giảm |
 |---|---|---|---|
-| LST (°C) | **MAE 2,96 · RMSE 4,27 · r 0,70** | RMSE 4,99 | RMSE 4,63 (τ = 3 tháng) |
-| NDVI | **MAE 0,063 · RMSE 0,098 · r 0,94** | RMSE 0,131 | RMSE 0,113 (τ = 6 tháng) |
-| TVDI | **MAE 0,056 · RMSE 0,084 · r 0,91** | RMSE 0,108 | RMSE 0,094 (τ = 6 tháng) |
+| LST (°C) | RMSE 4,54 | RMSE 4,71 | **MAE 3,39 · RMSE 4,51 · r 0,66 (τ = 2 tháng, đang dùng)** |
+| NDVI | **MAE 0,087 · RMSE 0,140 · r 0,92 (đang dùng)** | RMSE 0,152 | RMSE 0,141 (τ = 2 tháng) |
+| TVDI | **MAE 0,056 · RMSE 0,084 · r 0,91 (đang dùng)** | RMSE 0,108 | RMSE 0,094 (τ = 6 tháng) |
+
+Sai số LST, NDVI cao hơn bản trước (4,27 °C; 0,098) vì tập kiểm định nay gồm thêm nhiều tháng mùa mưa (vốn biến động mạnh, khó đoán), không phải vì nội suy kém đi; đồng thời số tháng phải nội suy toàn phần giảm từ 60 xuống 23 (LST) và từ 59 xuống 4 (NDVI).
 
 LST biến động theo thời tiết từng ngày chụp nên sai số nội suy lớn hơn NDVI/TVDI; khi phân tích cần độ tin cậy cao nên bật "Chỉ ảnh thật". Kết quả kiểm định lưu trong bảng `gapfill_validation` và hiện ở **Quản trị → Dữ liệu**.
 
-**Muốn thay tháng nội suy bằng ảnh thật:** chạy `backend/gee_xuat_anh_thang.js` trong Google Earth Engine (gộp Landsat 8 + 9, che mây theo từng pixel, ghép trung vị theo tháng), chép ảnh tải về vào `D:/data tiff`, rồi vào **Quản trị → Dữ liệu → Xử lý dữ liệu**. Ảnh thật tự thay thế tháng nội suy tương ứng; các tháng còn thiếu được nội suy lại.
+### Bổ sung ảnh thật từ Google Earth Engine (11/2026)
+
+`backend/gee_tai_du_lieu.py` tự tải từ GEE (dự án `GEE_PROJECT` trong `backend/.env`) **chỉ những tháng còn thiếu** vào `D:/data tiff/GEE_bo_sung/` — ảnh cũ của nhóm giữ nguyên:
+
+```
+python -c "import ee; ee.Authenticate()"            # đăng nhập GEE một lần (tài khoản email trường)
+python -m backend.gee_tai_du_lieu --kiem-tra         # so sánh với ảnh cũ ở cùng tháng trước khi trộn
+python -m backend.gee_tai_du_lieu --chi-xem          # xem độ phủ không mây từng tháng, chưa tải
+python -m backend.gee_tai_du_lieu                    # tải (mặc định LST + NDVI)
+python -m backend.pipeline all                       # COG -> lấp mây/nội suy -> CSDL -> web
+```
+
+Kết quả: **LST 58 → 95 tháng ảnh thật, NDVI 59 → 114 tháng** (trên 118). Cách làm và lý do:
+
+| Lựa chọn | Lý do (kiểm chứng bằng `--kiem-tra` trên các tháng nhóm đã có ảnh) |
+|---|---|
+| Landsat 8 + 9, che mây chặt: cờ mây/bóng/mây ti, độ tin cậy mây/mây ti ≥ trung bình, nới vùng mây 90 m | LST khớp ảnh cũ: r = 0,84–0,95, chênh 0–1,4 °C |
+| **Không** dùng Landsat 7 | Landsat 7 không có kênh mây ti → mây mỏng lọt qua, LST mùa mưa lạnh đi 7–11 °C so với ảnh cũ |
+| NDVI: Landsat 8/9, chỗ mây lấp bằng Sentinel-2 L2A (hiệu chỉnh băng phổ theo HLS v2.0, che mây Cloud Score+) | NDVI khớp ảnh cũ r ≈ 0,90, chênh ≈ −0,01; Sentinel-2 chụp 5 ngày/lần nên mùa mưa vẫn phủ 83–99 % |
+| Không lấp mây bằng ảnh ±1 tháng | Thử nghiệm làm r giảm, có tháng lệch −9 °C |
+| **Không** thêm TVDI | TVDI cũ tính theo cách khác (so cùng tháng r ≈ 0,07, kể cả khi tính theo từng cảnh) → trộn sẽ lẫn hai công thức; tháng thiếu TVDI vẫn nội suy |
+| Lọc hợp lý vật lý LST: ô ảnh < 18 °C là đỉnh mây sót → bỏ; tháng có > 5 % ô như vậy → bỏ cả tháng (4 tháng: 07/2018, 06/2020, 06/2025, 11/2025) | Mặt đất TP.HCM không lạnh hơn ~18 °C (ảnh cũ của nhóm thấp nhất 17–18 °C); `python -m backend.gee_tai_du_lieu --loc-lst` lọc lại ảnh đã tải |
+| Nhận tháng khi phần không mây của **riêng tháng đó** ≥ 15 % diện tích TP.HCM | Tháng mây che một phần: pipeline giữ nguyên pixel thật, lấp pixel mây bằng nội suy theo thời gian (ước lượng chỉ từ các tháng khác); bản gốc cất ở `cog_raw/`, web hiện nhãn "Ảnh thật 18 %" |
+
+Cũng có thể chép ảnh tự xuất (`LST_HCMC_YYYY_MM.tif`, cùng lưới EPSG:32648, 30 m) vào `D:/data tiff` rồi vào **Quản trị → Dữ liệu → Xử lý dữ liệu**; script tham khảo cho GEE Code Editor: `backend/gee_xuat_anh_thang.js`.
 
 ## 4. API truy vấn (`/docs`)
 
@@ -121,7 +160,8 @@ backend/
   benchmark.py            đo hiệu năng
   truy_van_mau.sql        truy vấn mẫu cho pgAdmin 4
   GEO_BIG_DATA.postman_collection.json   bộ request mẫu cho Postman
-  gee_xuat_anh_thang.js   script Google Earth Engine lấy thêm tháng ảnh thật
+  gee_tai_du_lieu.py      tải tự động ảnh thật còn thiếu từ Google Earth Engine (Python)
+  gee_xuat_anh_thang.js   script Google Earth Engine (Code Editor) tham khảo
   setup_db.py             cài đặt lần đầu (cai_dat_csdl.bat)
 object_storage/           ảnh COG (~10 GB, không đưa lên GitHub)
 ```

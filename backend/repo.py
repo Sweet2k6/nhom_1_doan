@@ -108,6 +108,8 @@ def build_bundle(conn, png_url):
         'wards': wards,
         'indices': indices,
         'overlay': db.get_setting(conn, 'web_grid'),
+        'png_rev': db.get_setting(conn, 'web_png_rev'),          # đổi khi ảnh PNG được làm lại (cắt ranh giới…)
+        'observed_fraction': db.get_setting(conn, 'observed_fraction') or {},
         'validation': validation(conn),
         'series': series,
     }
