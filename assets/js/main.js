@@ -143,6 +143,8 @@ const COMMANDS = [
     { ic: 'fa-border-all', t: 'Đổi tô theo phường / ô ảnh 120 m', h: 'pixel o anh', key: 'P', run: () => S.view === '2D' && setLayer(S.layer === 'pixel' ? 'ward' : 'pixel') },
     { ic: 'fa-play', t: 'Chạy theo thời gian', h: 'chay thang', key: 'Cách', run: () => play() },
     { ic: 'fa-house', t: 'Về toàn thành phố', h: 'home', key: 'H', run: () => flyHome() },
+    { ic: 'fa-seedling', t: 'Tính lợi ích trồng cây xanh theo kịch bản', h: 'trong cay xanh loi ich co2 kich ban yeu cau co', key: 'C', run: () => openPlant('calc') },
+    { ic: 'fa-file-lines', t: 'Thuyết minh chức năng trồng cây xanh', h: 'thuyet minh phuong phap kiem tra trong cay', run: () => openPlant('spec') },
     { ic: 'fa-list-ol', t: 'Mở bảng xếp hạng 168 phường, xã', h: 'xep hang', run: () => openTab('rank') },
     { ic: 'fa-file-arrow-down', t: 'Xuất dữ liệu Excel, GeoJSON', h: 'xuat excel geojson csv', run: () => openTab('export') },
     { ic: 'fa-file-excel', t: 'Tải ngay bảng Excel khung đang xem', h: 'excel xlsx', run: () => exportXlsx({ content: 'frame' }) },
@@ -220,6 +222,7 @@ document.addEventListener('fullscreenchange', () => { if (!document.fullscreenEl
 function closeModals() {
     let any = false;
     for (const id of ['adminModal', 'archModal', 'keysModal']) if (!$('#' + id).hidden) { $('#' + id).hidden = true; any = true; }
+    if (closePlant()) any = true;
     if (!$('#palette').hidden) { closePalette(); any = true; }
     if (closeMenu()) any = true;
     if (!$('#tlOpts').hidden) { toggleTlOpts(false); any = true; }
@@ -291,6 +294,7 @@ function bindUi() {
     $$('#archNav button').forEach(b => b.onclick = () => showArchPage(b.dataset.p));
     $('#keysModal').onclick = e => { if (e.target.id === 'keysModal' || e.target.closest('[data-close]')) $('#keysModal').hidden = true; };
     bindPalette();
+    bindPlant();
     bindD3Panel();
     bindTimelineHover();
     let rzT = 0, lastW = 0;
@@ -319,7 +323,7 @@ function bindUi() {
             return;
         }
         if (e.ctrlKey || e.metaKey || e.altKey || ['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
-        if (!$('#adminModal').hidden || !$('#archModal').hidden || !$('#palette').hidden) return;
+        if (!$('#adminModal').hidden || !$('#archModal').hidden || !$('#palette').hidden || !$('#plantModal').hidden) return;
         const k = e.key.toLowerCase();
         if (e.code === 'Space') { e.preventDefault(); play(); }
         else if (e.key === 'ArrowRight') { stop(); gotoFrame(S.frameI + 1); }
@@ -331,6 +335,7 @@ function bindUi() {
         else if (k === 't') toggleTheme();
         else if (k === 'f') toggleFull();
         else if (k === 'm') toggleMenu();
+        else if (k === 'c') openPlant('calc');
         else if (e.key === '?') openKeys();
     });
 }
@@ -415,6 +420,13 @@ function showLoadError(e) {
 }
 
 async function boot() {
+    const missing = [!window.maplibregl && 'MapLibre GL (bản đồ)', !window.Chart && 'Chart.js (biểu đồ)'].filter(Boolean);
+    if (missing.length) {
+        $('#progBar').style.display = 'none';
+        $('#progText').innerHTML = `<span style="color:var(--bad)">Không tải được thư viện ${missing.join(', ')}.</span> Trang cần Internet để tải các thư viện này; kiểm tra mạng (hoặc tường lửa của trường chặn unpkg.com, cdn.jsdelivr.net) rồi tải lại trang.`;
+        try { Ridge.start('2020-04'); } catch (e) { }
+        return;
+    }
     renderThemeBtn();
     bindUi();
     bindSearch();

@@ -546,6 +546,7 @@ function bindMapEvents() {
         else if (b.dataset.act === 'detail') showDetail();
         else if (b.dataset.act === 'cmp') toggleCompare(i);
         else if (b.dataset.act === 'fly') S.view === '3D' ? D3.flyTo(i) : flyToWard2D(i);
+        else if (b.dataset.act === 'plant') openPlant('calc', { ward: i });
     });
 }
 function onHover(e) {
@@ -638,6 +639,7 @@ function renderPin(anim) {
         <div class="acts">
             <button class="main" data-act="detail">Xem chi tiết</button>
             <button data-act="cmp" class="${inCmp ? 'done' : ''}"><i class="fa-solid ${inCmp ? 'fa-check' : 'fa-plus'}"></i>${inCmp ? 'Đang so sánh' : 'So sánh'}</button>
+            <button data-act="plant" title="Tính lợi ích trồng cây xanh ở phường này"><i class="fa-solid fa-seedling"></i></button>
             <button data-act="fly" title="Phóng tới phường này"><i class="fa-solid fa-location-arrow"></i></button>
         </div>`;
     el.hidden = false;

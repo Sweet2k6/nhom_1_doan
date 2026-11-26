@@ -705,7 +705,9 @@ def system_summary():
         with conn.cursor() as cur:
             cur.execute("""SELECT DISTINCT ON (scenario, method) scenario, method, n_runs, avg_ms, min_ms, max_ms, bytes_read, notes,
                                   to_char(run_at, 'DD/MM/YYYY HH24:MI')
-                           FROM benchmark_result ORDER BY scenario, method, run_at DESC""")
+                           FROM benchmark_result
+                           WHERE run_at = (SELECT max(run_at) FROM benchmark_result)   -- chỉ lần đo mới nhất (tên kịch bản chứa số tháng, đổi theo dữ liệu)
+                           ORDER BY scenario, method, run_at DESC""")
             s['benchmark'] = [dict(zip(['scenario', 'method', 'n_runs', 'avg_ms', 'min_ms', 'max_ms', 'bytes', 'notes', 'run_at'], r))
                               for r in cur.fetchall()]
     s['object_store'] = {'bucket': STORE.bucket, 'root': str(STORE.root), 'groups': store_stats()}

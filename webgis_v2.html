@@ -15,7 +15,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Source+Serif+4:opsz,wght@8..60,500;8..60,600;8..60,700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
-    <link rel="stylesheet" href="assets/webgis.css?v=20261112b">
+    <link rel="stylesheet" href="assets/webgis.css?v=202611262127">
     <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
     <script src="https://unpkg.com/deck.gl@9.1.15/dist.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
@@ -119,6 +119,10 @@
         </nav>
 
         <div class="appbar-right">
+            <button class="plant-btn" id="btnPlantTop" title="Tính lợi ích trồng cây xanh theo kịch bản (phím C)">
+                <svg class="sprout" viewBox="0 0 24 24" aria-hidden="true"><path class="soil" d="M3 21h18"/><path class="stem" d="M12 21v-9"/><path class="lf l" d="M12 15c-1-3-4-4.6-7-4.2.2 3 2.8 5 7 4.2z"/><path class="lf r" d="M12 12.5c.6-3.6 3.5-5.8 7.4-5.6-.1 3.6-3 6-7.4 5.6z"/></svg>
+                <span>Trồng cây xanh</span>
+            </button>
             <button class="search-btn" id="btnPalette" title="Tìm phường, xã hoặc lệnh (Ctrl + K)"><i class="fa-solid fa-magnifying-glass"></i><span>Tìm phường, xã</span><kbd>Ctrl K</kbd></button>
             <button class="user-btn" id="btnUser" title="Tài khoản">
                 <span class="avatar" id="avatar">?</span>
@@ -147,6 +151,7 @@
             </section>
             <section>
                 <h4>Công cụ</h4>
+                <button class="menu-item" id="btnPlant"><i class="fa-solid fa-seedling"></i>Tính lợi ích trồng cây xanh<kbd>C</kbd></button>
                 <button class="menu-item" id="btnExportTab"><i class="fa-solid fa-file-arrow-down"></i>Xuất dữ liệu Excel, GeoJSON</button>
                 <button class="menu-item" id="btnExport"><i class="fa-regular fa-image"></i>Lưu bản đồ thành ảnh</button>
                 <button class="menu-item" id="btnTour"><i class="fa-solid fa-route"></i>Trình diễn 5 nơi nổi bật</button>
@@ -253,6 +258,7 @@
                 <div class="readout" id="readout" hidden></div>
                 <div class="hov" id="hov" hidden></div>
                 <div class="pin" id="pin" hidden></div>
+                <div class="plant-chip" id="plantChip" hidden></div>
                 <div class="busy" id="busy" hidden><i class="fa-solid fa-circle-notch fa-spin"></i><span id="busyT">Đang xử lý…</span></div>
                 <button class="panel-toggle" id="toggleRight" title="Ẩn bảng phân tích"><i class="fa-solid fa-chevron-right"></i></button>
             </div>
@@ -378,6 +384,7 @@
                 <span><kbd>H</kbd></span><span>Về toàn thành phố</span>
                 <span><kbd>T</kbd></span><span>Giao diện sáng / tối</span>
                 <span><kbd>F</kbd></span><span>Toàn màn hình</span>
+                <span><kbd>C</kbd></span><span>Tính lợi ích trồng cây xanh</span>
                 <span><kbd>Esc</kbd></span><span>Đóng thẻ thông tin, bỏ chọn</span>
             </div>
             <button class="icon-btn ghost modal-close" data-close="keysModal" title="Đóng"><i class="fa-solid fa-xmark"></i></button>
@@ -415,17 +422,32 @@
         </div>
     </div>
 
+    <!-- ===================== TRỒNG CÂY XANH: lợi ích theo kịch bản trồng cây ===================== -->
+    <div class="modal" id="plantModal" hidden>
+        <div class="modal-box plant-box" role="dialog" aria-label="Lợi ích trồng cây xanh">
+            <nav class="modal-nav" id="plantNav">
+                <h4>Trồng cây xanh</h4>
+                <button data-p="calc" class="on"><i class="fa-solid fa-seedling"></i>Tính lợi ích</button>
+                <button data-p="formula"><i class="fa-solid fa-square-root-variable"></i>Công thức</button>
+                <button data-p="spec"><i class="fa-solid fa-file-lines"></i>Thuyết minh</button>
+            </nav>
+            <div class="modal-main scroll" id="plantMain"></div>
+            <button class="icon-btn ghost modal-close" id="plantClose" title="Đóng (Esc)"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+    </div>
+
     <div id="toasts" aria-live="polite"></div>
 
-    <script src="assets/js/core.js?v=20261112b"></script>
-    <script src="assets/js/backend.js?v=20261112b"></script>
-    <script src="assets/js/map.js?v=20261112b"></script>
-    <script src="assets/js/map3d.js?v=20261112b"></script>
-    <script src="assets/js/panels.js?v=20261112b"></script>
-    <script src="assets/js/export.js?v=20261112b"></script>
-    <script src="assets/js/admin.js?v=20261112b"></script>
-    <script src="assets/js/login.js?v=20261112b"></script>
-    <script src="assets/js/main.js?v=20261112b"></script>
+    <script src="assets/js/core.js?v=202611262127"></script>
+    <script src="assets/js/backend.js?v=202611262127"></script>
+    <script src="assets/js/map.js?v=202611262127"></script>
+    <script src="assets/js/map3d.js?v=202611262127"></script>
+    <script src="assets/js/panels.js?v=202611262127"></script>
+    <script src="assets/js/export.js?v=202611262127"></script>
+    <script src="assets/js/plant.js?v=202611262127"></script>
+    <script src="assets/js/admin.js?v=202611262127"></script>
+    <script src="assets/js/login.js?v=202611262127"></script>
+    <script src="assets/js/main.js?v=202611262127"></script>
 </body>
 
 </html>

@@ -19,6 +19,7 @@ from rasterio.warp import transform as warp_transform
 from rasterio.warp import transform_geom
 
 from . import config, db, raster, repo
+from .pipeline import raw_key
 from .store import ObjectStore
 
 if hasattr(sys.stdout, 'reconfigure'):
@@ -72,10 +73,16 @@ def run(log=print, n_fast=5, n_slow=1):
                 vals.append(None if v == s.nodata else v)
         return vals
 
+    def observed_cog(it):
+        # tháng mây che một phần: ảnh chính đã lấp pixel mây bằng nội suy, bản gốc (đúng pixel ảnh thật) nằm ở cog_raw/
+        # -> so với GeoTIFF gốc phải đọc bản cog_raw để hai cách cùng dữ liệu
+        rk = raw_key('LST', it['month'])
+        return store.path(rk) if store.path(rk).exists() else store.path(it['object_key'])
+
     def cog_point():
         its = repo.catalog(conn, 'LST', point=POINT, source='observed')
         its = [it for it in its if it['month'] in raws['LST']]
-        return [raster.read_point(store.path(it['object_key']), x, y) for it in its]
+        return [raster.read_point(observed_cog(it), x, y) for it in its]
 
     v1, t1 = _timeit(trad_point, n_slow)
     v2, t2 = _timeit(cog_point, n_fast)
@@ -157,7 +164,8 @@ def run(log=print, n_fast=5, n_slow=1):
     c1, t1 = _timeit(trad_threshold, n_slow)
     c2, t2 = _timeit(db_threshold, n_fast)
     add(s3, f'Tính lại từ {n_files} ảnh gốc', t1, n_files * W * H, f'{c1} phường thoả')
-    add(s3, 'SQL bảng phân vùng (partition pruning)', t2, 0, f'{c2} phường thoả')
+    add(s3, 'SQL bảng phân vùng (partition pruning)', t2, 0, f'{c2} phường thoả' +
+        ('' if c1 == c2 else ' (bảng thống kê tính trên ảnh đã lấp pixel mây, ảnh gốc còn mây)'))
 
     # ---------------- S4: điểm thuộc phường nào ----------------
     s4 = 'S4 Tìm phường chứa 1 toạ độ (ST_Contains)'

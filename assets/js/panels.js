@@ -575,6 +575,7 @@ function renderWardTab() {
                     <button class="btn" id="btnCmpAdd"><i class="fa-solid ${inCmp ? 'fa-check' : 'fa-plus'}"></i>${inCmp ? 'Đang so sánh' : 'Thêm vào so sánh'}</button>
                     <button class="btn" id="btnFlyW"><i class="fa-solid fa-location-arrow"></i>Phóng tới</button>
                 </div>
+                <button class="btn plant-w" id="btnPlantW"><i class="fa-solid fa-seedling"></i>Tính lợi ích trồng cây xanh ở phường này</button>
                 <div class="sub-h">Diễn biến theo tháng <span>nét đứt: trung bình toàn thành</span></div>
                 <div class="chart-box"><canvas id="wardChart"></canvas></div>
                 <div class="sub-h">Lịch theo tháng <span>bấm một ô để xem tháng đó</span></div>
@@ -589,6 +590,7 @@ function renderWardTab() {
             $('#btnUnsel').onclick = () => selectWard(null);
             $('#btnCmpAdd').onclick = () => toggleCompare(i);
             $('#btnFlyW').onclick = () => S.view === '3D' ? D3.flyTo(i) : flyToWard2D(i);
+            $('#btnPlantW').onclick = () => openPlant('calc', { ward: i });
         }
         animateIn(el);
         buildWardChart(i);
